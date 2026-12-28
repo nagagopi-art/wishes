@@ -60,9 +60,13 @@ function noiseBurst({ when, dur, vol, type = 'lowpass', f0, f1, q = 0.7 }) {
   src.start(when, Math.random()); src.stop(when + dur + 0.05);
 }
 
+// Cracker / firework sound effects can be switched off on their own (when the sender picked a song).
+let sfxOff = false;
+export function setSfxMuted(v) { sfxOff = v; if (v) stopFizz(); }
+
 let lastBang = 0;
 export function playBang(distance = 4) {
-  if (muted) return;
+  if (muted || sfxOff) return;
   const c = ensure(), t = c.currentTime;
   if (t - lastBang < 0.12) return; lastBang = t;              // avoid stacking too many at once
   const vol = 0.9 / (1 + distance * 0.25), delay = distance * 0.02;   // farther = quieter and slightly later
@@ -74,13 +78,13 @@ export function playBang(distance = 4) {
 }
 
 export function playWhoosh() {
-  if (muted) return;
+  if (muted || sfxOff) return;
   const t = ensure().currentTime;
   noiseBurst({ when: t, dur: 1.0, vol: 0.06, type: 'bandpass', f0: 500, f1: 3500, q: 2 });
 }
 
 export function playCrackle(n = 8) {
-  if (muted) return;
+  if (muted || sfxOff) return;
   const t = ensure().currentTime;
   for (let i = 0; i < n; i++) noiseBurst({ when: t + Math.random() * 0.35, dur: 0.03, vol: rand01() * 0.12, type: 'highpass', f0: 2500, f1: 4000 });
 }
@@ -89,7 +93,7 @@ const rand01 = () => 0.4 + Math.random() * 0.6;
 // Continuous sparkler fizz
 let fizz;
 export function startFizz() {
-  if (muted || fizz) return;
+  if (muted || sfxOff || fizz) return;
   const c = ensure(), src = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain();
   src.buffer = noise(); src.loop = true; f.type = 'bandpass'; f.frequency.value = 6000; f.Q.value = 0.8;
   g.gain.value = 0; g.gain.linearRampToValueAtTime(0.035, c.currentTime + 0.5);

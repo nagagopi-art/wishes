@@ -6,7 +6,7 @@
 // Colours are sRGB hex; amounts are 0..1. sweep = how lively the spotlights move (party = high).
 export const BG_THEMES = {
   gift:        { name: 'Neon Night',      top: '#05031a', horizon: '#250b52', glow: '#7c3aed', b1: '#ff4fd8', b2: '#3df5ff', b3: '#c6ff3d', ray: '#c084fc', neb: '#3b0f7a', bokeh: 0.55, rays: 0.3, stars: 0.4, nebula: 0.6, heart: 0, sweep: 0.2 },
-  newyear:     { name: 'Midnight Sky',    top: '#01030d', horizon: '#0e1348', glow: '#3b4fc4', b1: '#ffd36b', b2: '#dfe6ff', b3: '#ff9b4a', ray: '#ffcf8a', neb: '#3a1c7a', bokeh: 0.7,  rays: 0.25, stars: 1.0,  nebula: 0.8,  heart: 0, sweep: 0.15 },
+  newyear:     { name: 'Night Sky',       top: '#000106', horizon: '#081033', glow: '#1c2a6e', b1: '#ffd36b', b2: '#dfe6ff', b3: '#ff9b4a', ray: '#ffcf8a', neb: '#24306a', bokeh: 0.08, rays: 0,    stars: 1.0,  nebula: 0.55, heart: 0, sweep: 0, night: 1 },
   valentine:   { name: 'Rose Night',      top: '#0e0107', horizon: '#560622', glow: '#e01f5e', b1: '#ff4d7e', b2: '#ffb3c9', b3: '#ff1f4f', ray: '#ff7aa2', neb: '#7a0b33', bokeh: 1.0,  rays: 0.4,  stars: 0.25, nebula: 0.5,  heart: 1, sweep: 0.12 },
   birthday:    { name: 'Party Lights',    top: '#05031a', horizon: '#1f0c55', glow: '#13a6d8', b1: '#ff5fb0', b2: '#5fe4ff', b3: '#ffd36b', ray: '#9fd8ff', neb: '#3a1080', bokeh: 1.0,  rays: 0.85, stars: 0.35, nebula: 0.45, heart: 0, sweep: 0.9 },
   anniversary: { name: 'Champagne Gold',  top: '#08050f', horizon: '#2a1a0c', glow: '#b9853a', b1: '#ffd98a', b2: '#fff1d2', b3: '#e9b45c', ray: '#ffd79a', neb: '#4a2a12', bokeh: 0.85, rays: 0.65, stars: 0.45, nebula: 0.3,  heart: 0.35, sweep: 0.12 },
@@ -17,7 +17,7 @@ export const BG_ORDER = ['newyear', 'valentine', 'birthday', 'anniversary', 'fes
 
 // Everything is computed in linear colour; the host converts to the screen.
 export const BG_GLSL = /* glsl */`
-uniform float uTime, uAspect, uShape, uSweep;
+uniform float uTime, uAspect, uShape, uSweep, uNight;
 uniform vec3 uTop, uHorizon, uGlow, uB1, uB2, uB3, uRay, uNeb;
 uniform vec4 uAmt;   // x bokeh, y rays, z stars, w nebula
 
@@ -71,6 +71,31 @@ vec3 cinematic(vec2 uv) {
   vec2 sp = uv * 55.0; vec2 sid = floor(sp); float sr = h21(sid + 11.0);
   float star = step(1.0 - 0.018 * uAmt.z, sr) * smoothstep(0.12, 0.0, length(fract(sp) - 0.5)) * (0.4 + 0.6 * sin(uTime * (1.0 + sr * 3.0) + sr * 90.0));
   col += vec3(1.0, 0.95, 0.9) * max(star, 0.0) * smoothstep(-0.3, 0.5, uv.y) * 1.2;
+  if (uNight > 0.0) {   // real night sky: dense twinkling stars, a milky way band, a moon, shooting stars, a city skyline
+    float band = exp(-abs(uv.y - 0.55 + uv.x * 0.35) * 3.2) * smoothstep(-0.2, 0.6, uv.y);
+    col += vec3(0.45, 0.55, 1.0) * band * fbm(uv * 4.0 + vec2(uTime * 0.01, 0.0)) * 0.16 * uNight;
+    for (int L = 0; L < 2; L++) {
+      float sc = L == 0 ? 120.0 : 210.0;
+      vec2 q = uv * sc; vec2 id = floor(q); float rr = h21(id + 31.0 + float(L) * 9.0);
+      float dens = (L == 0 ? 0.035 : 0.06) + band * 0.12;
+      float tw = 0.35 + 0.65 * pow(0.5 + 0.5 * sin(uTime * (1.5 + rr * 4.0) + rr * 70.0), 2.0);
+      col += vec3(0.9, 0.95, 1.0) * step(1.0 - dens, rr) * smoothstep(0.22, 0.0, length(fract(q) - 0.5)) * tw * (L == 0 ? 1.4 : 0.8) * uNight * smoothstep(-0.25, 0.3, uv.y);
+    }
+    vec2 mc = vec2(-0.62 * min(uAspect, 1.6), 0.7); float md = length(uv - mc);
+    float moon = smoothstep(0.105, 0.098, md) * (1.0 - 0.25 * fbm((uv - mc) * 22.0));               // full moon with soft craters
+    col += vec3(1.0, 0.96, 0.86) * moon * 1.6 * uNight + vec3(0.5, 0.6, 1.0) * exp(-md * 7.0) * 0.18 * uNight;
+    float sc = floor(uTime / 3.7), ph = fract(uTime / 3.7);                                          // a shooting star every ~4 s
+    vec2 s0 = vec2((h21(vec2(sc, 3.0)) - 0.2) * uAspect * 1.6, 0.55 + 0.4 * h21(vec2(sc, 9.0)));
+    vec2 sd = normalize(vec2(-1.0, -0.42)), sp2 = s0 + sd * ph * 1.4, rel = uv - sp2;
+    float along = dot(rel, sd), across = abs(rel.x * sd.y - rel.y * sd.x);
+    col += vec3(0.9, 0.95, 1.0) * smoothstep(0.004, 0.0, across) * smoothstep(-0.35, 0.0, along) * step(along, 0.0) * (1.0 + along * 2.8) * smoothstep(0.0, 0.1, ph) * smoothstep(0.55, 0.3, ph) * 2.0 * uNight;
+    float bx = floor(uv.x * 14.0), bh = -0.19 + 0.025 + 0.11 * pow(h21(vec2(bx, 4.0)), 2.0);   // distant city skyline
+    if (uv.y < bh && uv.y > -0.34) {
+      vec2 g = vec2(uv.x * 110.0, uv.y * 80.0); vec2 w = fract(g);
+      float lit = step(0.9, h21(floor(g))) * step(uv.y, bh - 0.012);
+      col = mix(col, vec3(0.003, 0.004, 0.012) + vec3(1.0, 0.78, 0.45) * lit * step(0.35, w.x) * step(0.4, w.y) * 0.16, uNight);
+    }
+  }
   float breathe = 0.85 + 0.15 * sin(uTime * 0.9) + 0.06 * sin(uTime * 2.3);
   col += uGlow * exp(-length((uv - vec2(0.0, -0.05)) * vec2(0.75, 1.25)) * 2.0) * 0.75 * breathe;   // glow behind the subject
   col += uGlow * 0.18 * exp(-abs(uv.y + 0.18) * 10.0);                                        // horizon haze
@@ -102,7 +127,7 @@ export function bgParams(a, b, m) {
   const out = {};
   for (const [u, k] of Object.entries(COLOR_KEYS)) { const ca = lin(A[k]), cb = lin(B[k]); out[u] = ca.map((v, i) => mix(v, cb[i])); }
   out.uAmt = [mix(A.bokeh, B.bokeh), mix(A.rays, B.rays), mix(A.stars, B.stars), mix(A.nebula, B.nebula)];
-  out.uShape = mix(A.heart, B.heart); out.uSweep = mix(A.sweep, B.sweep);
+  out.uShape = mix(A.heart, B.heart); out.uSweep = mix(A.sweep, B.sweep); out.uNight = mix(A.night || 0, B.night || 0);
   return out;
 }
 

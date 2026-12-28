@@ -1,6 +1,6 @@
 import { api, $, OCCASIONS } from './common.js';
 import { createStage, buildGiftBox, buildOccasionObject, makeSparkles, Confetti, makeFlash, THEMES, THREE } from './scenes.js';
-import { playChime, startMusic, stopMusic, startFizz, setMuted, isMuted, startSuspense, stopSuspense } from './audio.js';
+import { playChime, startMusic, stopMusic, startFizz, setMuted, isMuted, startSuspense, stopSuspense, setSfxMuted } from './audio.js';
 import { createCelebration } from './celebrate.js';
 
 const ease = {
@@ -55,6 +55,7 @@ if (wish) {
 // Audio only: YouTube's player is kept invisible behind the scene. If the browser blocks sound, the default
 // song plays and a small "Tap to play song" button appears.
 const song = wish?.music?.type === 'youtube' ? wish.music : null;
+if (song) setSfxMuted(true);   // the sender's song plays alone: no cracker / firework sounds over it
 let yt = null, ytReady = false, ytFailed = false, songOn = false;
 if (song) {
   window.onYouTubeIframeAPIReady = () => {
@@ -159,7 +160,7 @@ stage.onFrame((t, dt) => {
     if (!burstFired) {
       burstFired = true;
       confetti.burst(new THREE.Vector3(0, H, 0), THEMES[wish.occasion].confetti);
-      stopSuspense(); playChime(); playSong();
+      stopSuspense(); if (!song) playChime(); playSong();
       stage.setTheme(wish.occasion, 1.6);
       sparkles.userData.setColor(THEMES[wish.occasion].spark);
       celebration?.start(t);

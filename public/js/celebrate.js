@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { dotTexture } from './scenes.js';
 import { playBang, playWhoosh, playCrackle, startFizz, stopFizz } from './audio.js';
+import { Couples, YearSky } from './backdrops.js';
 
 const rand = (a, b) => a + Math.random() * (b - a);
 const pick = a => a[Math.floor(Math.random() * a.length)];
@@ -13,8 +14,8 @@ const hdr = (hex, k) => new THREE.Color(hex).multiplyScalar(k);
 
 // ---------- what each occasion celebrates with ----------
 const PLANS = {
-  newyear:     { shells: ['peony', 'ring', 'crackle', 'willow', 'multi', 'peony'], gap: [0.3, 0.75], sparklers: 1, anar: 1, balloons: ['#f5c542', '#e8e8f0', '#d4af37', '#c0392b'] },
-  valentine:   { shells: ['heart', 'peony', 'heart', 'ring'], gap: [0.6, 1.1], sparklers: 1, hearts: 1 },
+  newyear:     { shells: ['lightning', 'peony', 'ring', 'lightning', 'crackle', 'willow', 'multi'], gap: [0.25, 0.6], sparklers: 1, anar: 1, yearSky: 1 },
+  valentine:   { shells: ['heart', 'heart', 'ring'], gap: [0.9, 1.6], sparklers: 1, couples: 1 },
   birthday:    { shells: ['peony', 'ring', 'multi', 'crackle'], gap: [0.5, 1.0], sparklers: 1, anar: 1, balloons: ['#ff5c8a', '#62e3ff', '#ffd36b', '#9b5cff', '#5cff9b'] },
   anniversary: { shells: ['ring', 'heart', 'willow', 'peony'], gap: [0.6, 1.1], sparklers: 1, hearts: 1, lanterns: 1 },
   festival:    { shells: ['peony', 'crackle', 'willow', 'multi', 'ring'], gap: [0.3, 0.7], sparklers: 1, anar: 1, chakri: 1, lanterns: 1, diyas: 1 },
@@ -188,7 +189,12 @@ class Rockets {
     this.sparks = sparks; this.plan = plan; this.list = []; this.timer = 0.4;
     this.colors = [...new Set([...theme.confetti, ...SHELL_COLORS])];
     this.sky = new THREE.PointLight(0xffffff, 0, 30); parent.add(this.sky);
+    // the whole night sky lights up on each burst; lightning shells give a sharp double flicker
+    this.flashMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false });
+    this.flash = new THREE.Mesh(new THREE.PlaneGeometry(80, 50), this.flashMat); this.flash.position.set(0, 4, -12); parent.add(this.flash);
+    this.flashT = 9; this.flashK = 0;
   }
+  skyFlash(color, strength) { this.flashMat.color.set(color); this.flashT = 0; this.flashK = strength; }
   launch() {
     const color = pick(this.colors);
     this.list.push({ p: new THREE.Vector3(rand(-3.8, 3.8), 0, rand(-5.5, -2.5)), v: new THREE.Vector3(rand(-0.5, 0.5), rand(4.4, 5.4), rand(-0.2, 0.2)),
@@ -221,6 +227,24 @@ class Rockets {
       case 'crackle':
         for (let i = 0; i < N; i++) { dir.randomDirection(); add(dir.x, dir.y, dir.z, rand(2, 2.7), { color: hdr('#ffe9b0', 3), life: rand(0.9, 1.4), flags: 3 }); }
         break;
+      case 'lightning': {   // jagged electric branches that flash and crackle, like lightning blooming in the sky
+        const white = hdr('#d8ecff', 6), tint = hdr(pick(['#9ad0ff', '#c9a6ff', '#ffffff']), 5);
+        const bolt = (px, py, pz, d, len, depth) => {
+          for (let s = 0; s < len; s++) {
+            d.x += rand(-0.55, 0.55); d.y += rand(-0.55, 0.55); d.z += rand(-0.2, 0.2); d.normalize();
+            const step = rand(0.14, 0.26);
+            for (let q = 0; q < 4; q++) { const f = q / 4;
+              S.spawn(px + d.x * step * f, py + d.y * step * f, pz + d.z * step * f, 0, 0, 0, rand(0.18, 0.42) + s * 0.015, q ? tint : white, rand(0.035, 0.05), 6, -0.2, 2); }
+            px += d.x * step; py += d.y * step; pz += d.z * step;
+            if (depth < 2 && Math.random() < 0.22) bolt(px, py, pz, d.clone().add(new THREE.Vector3(rand(-1, 1), rand(-1, 1), 0)).normalize(), Math.round(len * 0.5), depth + 1);
+          }
+        };
+        const arms = IS_PHONE ? 6 : 8;
+        for (let a = 0; a < arms; a++) { const ang = (a / arms) * Math.PI * 2 + rand(-0.3, 0.3); bolt(x, y, z, new THREE.Vector3(Math.cos(ang), Math.sin(ang), rand(-0.2, 0.2)), IS_PHONE ? 7 : 9, 0); }
+        for (let i = 0; i < N / 3; i++) { dir.randomDirection(); add(dir.x, dir.y, dir.z, rand(0.6, 1.6), { color: hdr('#ffffff', 5), life: rand(0.4, 0.9), flags: 3 }); }
+        this.skyFlash('#bcd8ff', 0.32);
+        break;
+      }
       case 'multi':
         for (let i = 0; i < N; i++) { dir.randomDirection(); add(dir.x, dir.y, dir.z, rand(2.3, 2.7), { color: i % 2 ? c : c2 }); }
         break;
@@ -229,12 +253,16 @@ class Rockets {
         for (let i = 0; i < N / 4; i++) { dir.randomDirection(); add(dir.x, dir.y, dir.z, rand(0.4, 1), { color: hdr('#ffffff', 4), life: rand(0.5, 0.9) }); }
     }
     this.sky.position.copy(r.p); this.sky.color.set(r.color); this.sky.intensity = 60;
+    if (r.shape !== 'lightning') this.skyFlash(r.color, 0.03);
     playBang(-r.p.z);
   }
   update(dt) {
     this.timer -= dt;
     if (this.timer <= 0) { this.launch(); if (Math.random() < 0.25) this.launch(); this.timer = rand(...this.plan.gap); }
     this.sky.intensity *= Math.max(0, 1 - dt * 6);
+    this.flashT += dt;   // two quick flickers, then fade
+    const f = this.flashT, env = f < 0.06 ? 1 : f < 0.12 ? 0.25 : f < 0.18 ? 0.8 : Math.max(0, 0.8 - (f - 0.18) * 3);
+    this.flashMat.opacity = this.flashK * env;
     const trail = hdr('#ffb070', 2.2);
     for (let i = this.list.length - 1; i >= 0; i--) {
       const r = this.list[i]; r.t += dt;
@@ -243,7 +271,7 @@ class Rockets {
       if (r.t >= r.fuse) { this.burst(r); this.list.splice(i, 1); }
     }
   }
-  clear() { this.list.length = 0; this.sky.intensity = 0; this.timer = 0.4; }
+  clear() { this.list.length = 0; this.sky.intensity = 0; this.timer = 0.4; this.flashMat.opacity = 0; this.flashT = 9; }
 }
 
 // ---------- rising things: balloons, hearts, sky lanterns ----------
@@ -344,6 +372,12 @@ export function createCelebration(stage, occasion, theme) {
   if (plan.hearts) risers.push(new Risers(root, 'heart'));
   if (plan.lanterns) risers.push(new Risers(root, 'lantern'));
   const diyas = plan.diyas ? new Diyas(root) : null;
+  const couples = plan.couples ? new Couples(root) : null;
+  const yearSky = plan.yearSky ? new YearSky(root, p => {   // the new year has formed: big bursts around it
+    rockets.burst({ p: p.clone().add(new THREE.Vector3(0, 0.3, -0.5)), color: '#ffd23f', shape: 'ring' });
+    rockets.burst({ p: p.clone().add(new THREE.Vector3(-2.2, -0.4, -0.8)), color: '#ffffff', shape: 'lightning' });
+    rockets.burst({ p: p.clone().add(new THREE.Vector3(2.2, -0.4, -0.8)), color: '#ffd23f', shape: 'peony' });
+  }) : null;
 
   let active = false, startedAt = 0;
   return {
@@ -352,6 +386,7 @@ export function createCelebration(stage, occasion, theme) {
       active = false; root.visible = false; sparks.clear(); rockets.clear(); stopFizz();
       parts.forEach(p => { if ('burn' in p) p.burn = 0; if ('t' in p) p.t = -1.5; });
       risers.forEach(r => r.items.forEach(it => r.reset(it, true)));
+      yearSky?.reset();
     },
     update(t, dt) {
       if (!active) return;
@@ -360,6 +395,8 @@ export function createCelebration(stage, occasion, theme) {
       if (k > 0.7) rockets.update(dt);
       risers.forEach(r => r.update(t, dt));
       diyas?.update(t);
+      couples?.update(k, dt, stage.camera);
+      yearSky?.update(k, dt, stage.camera);
       sparks.update(dt, stage.camera, stage.renderer);
     },
   };
