@@ -1,0 +1,22 @@
+{
+  "name": "surprise-wishes",
+  "version": "1.0.0",
+  "description": "Send animated 3D wishes via WhatsApp and Gmail",
+  "main": "server.js",
+  "scripts": {
+    "start": "node --no-warnings server.js",
+    "dev": "node --no-warnings --watch server.js"
+  },
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs",
+  "dependencies": {
+    "dotenv": "^18.0.10",
+    "express": "^4.22.3",
+    "nodemailer": "^11.4.1",
+    "three": "^0.160.0"
+  },
+  "engines": {
+    "node": ">=22.5"
+  }
+}
