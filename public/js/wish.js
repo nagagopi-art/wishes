@@ -58,11 +58,11 @@ if (song) {
   window.onYouTubeIframeAPIReady = () => {
     yt = new YT.Player('ytPlayer', {
       videoId: song.id, host: 'https://www.youtube-nocookie.com',
-      playerVars: { start: song.start, playsinline: 1, controls: 1, rel: 0, modestbranding: 1 },
+      playerVars: { start: song.start, end: song.start + song.length + 1, playsinline: 1, controls: 1, rel: 0, modestbranding: 1 },
       events: {
         onReady: () => { ytReady = true; },
         onError: () => { ytFailed = true; $('#ytBox').classList.add('hidden'); if (songOn) startMusic(wish.occasion); },
-        onStateChange: e => { if (e.data === 1) { $('#ytTap').classList.add('hidden'); stopMusic(); } },
+        onStateChange: e => { if (e.data === 1) { $('#ytTap').classList.add('hidden'); stopMusic(); watchClip(); } },
       },
     });
   };
@@ -76,19 +76,36 @@ function playSong() {
   songOn = true;
   if (!song || ytFailed || !yt || !ytReady) return startMusic(wish.occasion);
   $('#ytBox').classList.remove('hidden');
-  try { yt.seekTo(song.start, true); if (isMuted()) yt.mute(); else yt.unMute(); yt.setVolume(80); yt.playVideo(); } catch {}
+  try { yt.seekTo(song.start, true); if (isMuted()) yt.mute(); else yt.unMute(); yt.setVolume(VOL); yt.playVideo(); } catch {}
   setTimeout(() => {                                  // blocked? fall back to the tune and offer a tap
     if (!songOn) return;
     const st = yt.getPlayerState?.();
     if (st !== 1 && st !== 3) { $('#ytTap').classList.remove('hidden'); startMusic(wish.occasion); }
   }, 2500);
 }
+// Play only the chosen 30/45/60 s clip, fading out over the last 3 seconds.
+let clipTimer = null;
+const VOL = 80;
+function watchClip() {
+  clearInterval(clipTimer);
+  try {                                     // pressed play after the clip ended (or scrubbed away)? restart the clip
+    const t = yt.getCurrentTime();
+    if (t >= song.start + song.length - 0.5 || t < song.start - 1) { yt.seekTo(song.start, true); yt.setVolume(VOL); }
+  } catch {}
+  clipTimer = setInterval(() => {
+    if (!yt?.getCurrentTime) return;
+    const left = song.start + song.length - yt.getCurrentTime();
+    if (left <= 0) { clearInterval(clipTimer); try { yt.pauseVideo(); yt.setVolume(VOL); } catch {} return; }
+    try { yt.setVolume(left < 3 ? Math.round(VOL * left / 3) : VOL); } catch {}
+  }, 200);
+}
 function stopSong() {
+  clearInterval(clipTimer);
   songOn = false; stopMusic();
   try { yt?.pauseVideo(); } catch {}
   $('#ytBox').classList.add('hidden'); $('#ytTap').classList.add('hidden');
 }
-$('#ytTap').onclick = () => { try { yt.unMute(); yt.playVideo(); } catch {} };
+$('#ytTap').onclick = () => { try { yt.seekTo(song.start, true); yt.unMute(); yt.setVolume(VOL); yt.playVideo(); } catch {} };
 
 let state = 'idle', openStart = 0, countStart = 0, burstFired = false, textShown = false;
 

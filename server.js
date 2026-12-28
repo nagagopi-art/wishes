@@ -93,8 +93,8 @@ function parseYouTube(url) {
   return { id: m, start: Math.min(start, 36000) };
 }
 function musicOf(w) {
-  const [kind, id, start, lang] = (w.music || '').split(':');
-  return kind === 'yt' ? { type: 'youtube', id, start: +start || 0, lang: lang || null } : null;
+  const [kind, id, start, lang, len] = (w.music || '').split(':');
+  return kind === 'yt' ? { type: 'youtube', id, start: +start || 0, lang: lang || null, length: +len || 45 } : null;
 }
 
 function publicWish(w) {
@@ -158,7 +158,11 @@ app.post('/api/wishes', rateLimit(30, 60 * 60e3), (req, res) => {
   const yt = parseYouTube(b.songUrl);
   if (yt === null) return res.status(400).json({ error: 'That song link does not look like a YouTube link. Copy it from YouTube’s Share button.' });
   const lang = LANGS.includes(b.songLang) ? b.songLang : '';
-  const music = yt ? `yt:${yt.id}:${yt.start}:${lang}` : null;
+  // Only a short clip is played: "Start from" (m:ss, overrides the link's t=) and a 30/45/60 s length.
+  const st = String(b.songStart ?? '').trim().match(/^(?:(\d{1,2}):)?(\d{1,4})$/);
+  const start = st ? Math.min((+(st[1] || 0)) * 60 + +st[2], 36000) : yt?.start || 0;
+  const len = [30, 45, 60].includes(+b.songLength) ? +b.songLength : 45;
+  const music = yt ? `yt:${yt.id}:${start}:${lang}:${len}` : null;
   const photo = typeof b.photo === 'string' && b.photo ? b.photo : null;
   if (photo && (!/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/]+=*$/.test(photo) || photo.length > 500_000))
     return res.status(400).json({ error: 'That photo could not be used. Try a different JPG or PNG.' });
