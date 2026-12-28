@@ -144,8 +144,8 @@ export class Couples {
     const z = -6.5, v = viewAt(camera, z);
     const wide = v.halfW > v.halfH * 0.9;
     // desktop: one couple on each side; phone (portrait): side by side across the top
-    const h = wide ? Math.min(v.halfH * 0.95, v.halfW * 0.34) : Math.min(v.halfW * 0.72, v.halfH * 0.42);
-    const x = wide ? v.halfW - h * 0.72 : v.halfW * 0.5;
+    const h = wide ? Math.min(v.halfH * 0.95, v.halfW * 0.42) : Math.min(v.halfW * 0.72, v.halfH * 0.42);
+    const x = wide ? v.halfW - h * 0.7 : v.halfW * 0.5;
     const y = wide ? v.cy + v.halfH * 0.12 : v.cy + v.halfH - h * 0.62;
     this.couples.forEach((c, i) => { c.g.position.set(v.cx + (i ? x : -x), y, z); c.g.scale.setScalar(h); });
   }
@@ -260,4 +260,160 @@ export class YearSky {
     const a = this.points.geometry.attributes; a.position.needsUpdate = a.color.needsUpdate = true;
   }
   reset() { this.ready = false; this.formed = false; }
+}
+
+// ======================= Birthday: cake cutting party (neon-glow silhouettes) =======================
+// Left panel: the birthday person in a party hat cutting the cake (their knife arm really moves) while a
+// friend cheers. Right panel: two friends cheering, one firing a party popper. Candles flicker.
+function partyHat(ctx, x, y, tilt = 0) {
+  ctx.save(); ctx.translate(x, y); ctx.rotate(tilt);
+  ctx.beginPath(); ctx.moveTo(-20, 0); ctx.lineTo(20, 0); ctx.lineTo(2, -62); ctx.closePath(); ctx.fill();
+  circle(ctx, 2, -64, 8); ctx.restore();
+}
+function person(ctx, x, opts = {}) {      // standing figure facing +x, feet at GROUND
+  const { arms = 'down', hat = true, hair = 'short', dir = 1 } = opts;
+  ctx.save(); ctx.translate(x, GROUND); ctx.scale(dir, 1);
+  if (hair === 'long') ellipse(ctx, -10, -300, 22, 46, 0.08);
+  limb(ctx, [[-12, -170], [-15, 0]], 24); limb(ctx, [[12, -170], [16, 0]], 24);
+  limb(ctx, [[-15, -5], [5, -5]], 12); limb(ctx, [[16, -5], [36, -5]], 12);
+  if (hair === 'long') poly(ctx, [[-17, -210], [17, -210], [48, -60], [-44, -60]]);
+  poly(ctx, [[-30, -300], [30, -300], [22, -165], [-22, -165]]);
+  ctx.fillRect(-8, -320, 16, 26); circle(ctx, 3, -340, 25);
+  if (hat) partyHat(ctx, 2, -360, 0.15);
+  if (arms === 'up') { limb(ctx, [[24, -292], [52, -350], [62, -410]], 16); limb(ctx, [[-24, -292], [-48, -352], [-50, -414]], 16); }
+  else if (arms === 'popper') {
+    limb(ctx, [[24, -292], [60, -320], [86, -360]], 16);            // arm raised, popper pointing up and forward
+    ctx.save(); ctx.translate(90, -366); ctx.rotate(0.75); ctx.beginPath(); ctx.moveTo(-8, 0); ctx.lineTo(8, 0); ctx.lineTo(16, -52); ctx.lineTo(-16, -52); ctx.closePath(); ctx.fill(); ctx.restore();
+    limb(ctx, [[-24, -292], [-34, -220], [-10, -190]], 16);
+  } else limb(ctx, [[-26, -292], [-34, -215], [-30, -152]], 16);
+  ctx.restore();
+}
+
+function glowCanvas() {
+  const c = document.createElement('canvas'); c.width = CW; c.height = CH;
+  const ctx = c.getContext('2d');
+  const spot = ctx.createRadialGradient(512, 380, 0, 512, 380, 420);    // warm party spotlight
+  spot.addColorStop(0, 'rgba(255,170,230,0.55)'); spot.addColorStop(0.45, 'rgba(160,80,255,0.28)'); spot.addColorStop(1, 'rgba(60,0,120,0)');
+  ctx.fillStyle = spot; ctx.fillRect(0, 0, CW, CH);
+  ctx.fillStyle = INK; ctx.strokeStyle = INK; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  return { c, ctx };
+}
+const neon = (ctx, color, blur = 26) => { ctx.shadowColor = color; ctx.shadowBlur = blur; };
+const canvasTex = c => { const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t; };
+
+function cakeScene() {
+  const { c, ctx } = glowCanvas();
+  neon(ctx, '#3df5ff');
+  person(ctx, 880, { arms: 'up', hair: 'long', dir: -1 });                // friend cheering behind the table
+  neon(ctx, '#ff4fd8');
+  // birthday person (upper body above the table), party hat on
+  ctx.save(); ctx.translate(410, GROUND);
+  ellipse(ctx, -8, -300, 22, 44, 0.08);
+  poly(ctx, [[-34, -300], [34, -300], [30, -130], [-30, -130]]);
+  ctx.fillRect(-8, -322, 16, 28); circle(ctx, 4, -342, 26); partyHat(ctx, 4, -362, 0.2);
+  limb(ctx, [[-26, -292], [-38, -220], [-20, -170]], 17);
+  ctx.restore();
+  // table with a cloth, and a two-tier cake
+  neon(ctx, '#ffd36b', 22);
+  ctx.fillRect(330, 560, 540, 22); poly(ctx, [[340, 580], [860, 580], [880, GROUND], [320, GROUND]]);
+  ctx.fillRect(560, 478, 200, 84); ctx.fillRect(600, 418, 120, 62);
+  for (let i = 0; i < 6; i++) ctx.fillRect(594 + i * 24 + (i > 2 ? 6 : 0), 486, 10, 18 + (i % 2) * 8);   // icing drips
+  const flames = [];
+  for (let i = 0; i < 5; i++) { const x = 616 + i * 22; ctx.fillRect(x - 3, 392, 6, 28); flames.push([x, 384]); }
+  // ground fade
+  ctx.shadowBlur = 0;
+  const hill = ctx.createLinearGradient(120, 0, 904, 0);
+  hill.addColorStop(0, 'rgba(27,6,19,0)'); hill.addColorStop(0.2, INK); hill.addColorStop(0.8, INK); hill.addColorStop(1, 'rgba(27,6,19,0)');
+  ctx.fillStyle = hill; ctx.fillRect(100, GROUND - 4, 824, CH);
+  return { tex: canvasTex(c), flames, shoulder: [440, GROUND - 290] };
+}
+
+function armTexture() {            // knife arm, drawn from the shoulder (pivot at left-middle) to the right
+  const c = document.createElement('canvas'); c.width = 512; c.height = 128;
+  const ctx = c.getContext('2d'); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  neon(ctx, '#ff4fd8'); ctx.strokeStyle = INK; ctx.fillStyle = INK;
+  limb(ctx, [[20, 64], [150, 70], [250, 64]], 18); circle(ctx, 256, 64, 13);
+  ctx.fillRect(254, 58, 46, 12);                                          // knife handle
+  neon(ctx, '#ffffff', 18); ctx.fillStyle = '#dfe6f0';
+  ctx.beginPath(); ctx.moveTo(298, 58); ctx.lineTo(420, 60); ctx.quadraticCurveTo(436, 66, 420, 72); ctx.lineTo(298, 70); ctx.closePath(); ctx.fill();   // blade
+  return canvasTex(c);
+}
+
+function friendsScene() {
+  const { c, ctx } = glowCanvas();
+  neon(ctx, '#c6ff3d'); person(ctx, 400, { arms: 'up', dir: 1 });
+  neon(ctx, '#3df5ff'); person(ctx, 620, { arms: 'popper', hair: 'long', dir: -1 });   // popper aimed towards the middle of the screen
+  ctx.shadowBlur = 0;
+  const hill = ctx.createLinearGradient(120, 0, 904, 0);
+  hill.addColorStop(0, 'rgba(27,6,19,0)'); hill.addColorStop(0.2, INK); hill.addColorStop(0.8, INK); hill.addColorStop(1, 'rgba(27,6,19,0)');
+  ctx.fillStyle = hill; ctx.fillRect(100, GROUND - 4, 824, CH);
+  // popper mouth: translate(90,-366) rotate(0.75), then 52 px up; the figure is mirrored (dir -1) at x=620
+  const mx = 90 + Math.sin(0.75) * 52, my = -366 - Math.cos(0.75) * 52;
+  return { tex: canvasTex(c), popper: [620 - mx, GROUND + my] };
+}
+
+const toLocal = ([x, y]) => new THREE.Vector3((x / CW - 0.5) * (CW / CH), 0.5 - y / CH, 0.01);
+const CONFETTI = ['#ff4fd8', '#3df5ff', '#c6ff3d', '#ffd36b', '#8b5cf6', '#ffffff'];
+
+export class Party {
+  constructor(parent) {
+    this.group = new THREE.Group(); parent.add(this.group);
+    const flameMat = () => new THREE.SpriteMaterial({ map: dotTexture(), color: new THREE.Color(5, 3, 1.2), blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false, opacity: 0 });
+    const mkPanel = tex => {
+      const g = new THREE.Group(); this.group.add(g);
+      const mat = new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, opacity: 0, toneMapped: false });
+      g.add(new THREE.Mesh(new THREE.PlaneGeometry(CW / CH, 1), mat)); return { g, mat };
+    };
+    const cake = cakeScene(), friends = friendsScene();
+    this.left = mkPanel(cake.tex); this.right = mkPanel(friends.tex);
+    this.flames = cake.flames.map(f => { const s = new THREE.Sprite(flameMat()); s.position.copy(toLocal(f)); this.left.g.add(s); return s; });
+    // knife arm: plane pivoting at the shoulder
+    const armW = 512 / CH * 0.62, armH = 128 / CH * 0.62;
+    const armGeo = new THREE.PlaneGeometry(armW, armH); armGeo.translate(armW / 2 - armW * 20 / 512, 0, 0);
+    this.armMat = new THREE.MeshBasicMaterial({ map: armTexture(), transparent: true, depthWrite: false, opacity: 0, toneMapped: false });
+    this.arm = new THREE.Mesh(armGeo, this.armMat); this.arm.position.copy(toLocal(cake.shoulder)); this.arm.position.z = 0.02; this.left.g.add(this.arm);
+    // party popper confetti
+    this.popAt = toLocal(friends.popper);
+    this.bits = Array.from({ length: 36 }, () => {
+      const s = new THREE.Sprite(new THREE.SpriteMaterial({ color: new THREE.Color(CONFETTI[(Math.random() * CONFETTI.length) | 0]).multiplyScalar(1.6), transparent: true, depthWrite: false, opacity: 0, toneMapped: false }));
+      s.scale.set(0.014, 0.008, 1); s.userData = { life: 0 }; this.right.g.add(s); return s;
+    });
+    this.nextPop = 1.2;
+  }
+  pop() {
+    for (const s of this.bits) {
+      const a = rand(0.5, 1.5), sp = rand(0.25, 0.55);
+      Object.assign(s.userData, { life: rand(1.2, 2.0), age: 0, vx: -Math.cos(a) * sp * 0.7 - 0.12, vy: Math.sin(a) * sp, spin: rand(-8, 8) });
+      s.position.copy(this.popAt);
+    }
+  }
+  layout(camera) {
+    const z = -6.5, v = viewAt(camera, z), wide = v.halfW > v.halfH * 0.9;
+    const h = wide ? Math.min(v.halfH * 0.95, v.halfW * 0.42) : Math.min(v.halfW * 0.72, v.halfH * 0.42);
+    const x = wide ? v.halfW - h * 0.7 : v.halfW * 0.5;
+    const y = wide ? v.cy + v.halfH * 0.12 : v.cy + v.halfH - h * 0.62;
+    this.left.g.position.set(v.cx - x, y, z); this.right.g.position.set(v.cx + x, y, z);
+    this.left.g.scale.setScalar(h); this.right.g.scale.setScalar(h);
+  }
+  update(k, dt, camera) {
+    this.layout(camera);
+    const fade = clamp01((k - 0.6) / 1.6);
+    this.left.mat.opacity = this.right.mat.opacity = this.armMat.opacity = fade;
+    // cutting motion: raise, slice down, hold in the cake, lift back (every 3.2 s)
+    const c = k % 3.2, up = 0.42, down = -0.12;
+    const ang = c < 1.2 ? up : c < 1.5 ? up + (down - up) * easeOut((c - 1.2) / 0.3) : c < 2.3 ? down : down + (up - down) * clamp01((c - 2.3) / 0.9);
+    this.arm.rotation.z = ang;
+    // candles flicker, flaring as the knife goes in
+    const cut = c > 1.45 && c < 1.9 ? 1 : 0;
+    this.flames.forEach((f, i) => { f.material.opacity = fade; f.scale.setScalar(0.035 + 0.012 * Math.sin(k * 17 + i * 2.1) + 0.006 * Math.random() + cut * 0.02); });
+    // party popper fires every few seconds
+    if (k > this.nextPop) { this.pop(); this.nextPop = k + rand(2.6, 3.6); }
+    for (const s of this.bits) {
+      const d = s.userData; if (!d.life) continue;
+      d.age += dt; if (d.age > d.life) { d.life = 0; s.material.opacity = 0; continue; }
+      d.vy -= 0.35 * dt; d.vx *= 1 - dt * 0.8; d.vy *= 1 - dt * 0.6;
+      s.position.x += d.vx * dt; s.position.y += d.vy * dt;
+      s.material.rotation += d.spin * dt; s.material.opacity = fade * (1 - d.age / d.life);
+    }
+  }
 }

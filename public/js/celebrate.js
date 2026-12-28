@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { dotTexture } from './scenes.js';
 import { playBang, playWhoosh, playCrackle, startFizz, stopFizz } from './audio.js';
-import { Couples, YearSky } from './backdrops.js';
+import { Couples, YearSky, Party } from './backdrops.js';
 
 const rand = (a, b) => a + Math.random() * (b - a);
 const pick = a => a[Math.floor(Math.random() * a.length)];
@@ -14,12 +14,12 @@ const hdr = (hex, k) => new THREE.Color(hex).multiplyScalar(k);
 
 // ---------- what each occasion celebrates with ----------
 const PLANS = {
-  newyear:     { shells: ['lightning', 'peony', 'ring', 'lightning', 'crackle', 'willow', 'multi'], gap: [0.25, 0.6], sparklers: 1, anar: 1, yearSky: 1 },
-  valentine:   { shells: ['heart', 'heart', 'ring'], gap: [0.9, 1.6], sparklers: 1, couples: 1 },
-  birthday:    { shells: ['peony', 'ring', 'multi', 'crackle'], gap: [0.5, 1.0], sparklers: 1, anar: 1, balloons: ['#ff5c8a', '#62e3ff', '#ffd36b', '#9b5cff', '#5cff9b'] },
-  anniversary: { shells: ['ring', 'heart', 'willow', 'peony'], gap: [0.6, 1.1], sparklers: 1, hearts: 1, lanterns: 1 },
-  festival:    { shells: ['peony', 'crackle', 'willow', 'multi', 'ring'], gap: [0.3, 0.7], sparklers: 1, anar: 1, chakri: 1, lanterns: 1, diyas: 1 },
-  special:     { shells: ['peony', 'ring', 'crackle', 'willow'], gap: [0.5, 1.0], sparklers: 1, balloons: ['#4d7cff', '#ffd36b', '#ffffff', '#ff6f91'] },
+  newyear:     { shells: ['lightning', 'peony', 'ring', 'lightning', 'crackle', 'willow', 'multi'], gap: [0.25, 0.6], sparklers: 1, anar: 1, yearSky: 1, balloons: ['#f5c542', '#e8e8f0', '#d4af37', '#1c1c22'] },
+  valentine:   { shells: ['heart', 'heart', 'ring'], gap: [0.9, 1.6], sparklers: 1, couples: 1, balloons: ['#ff2d55', '#ff9bb3', '#e8a598', '#dfe3ea'], foil: 'heart' },
+  birthday:    { shells: ['peony', 'ring', 'multi', 'crackle'], gap: [0.6, 1.2], sparklers: 1, party: 1, balloons: ['#ff4fd8', '#3df5ff', '#c6ff3d', '#ffd36b', '#8b5cf6'] },
+  anniversary: { shells: ['ring', 'heart', 'willow', 'peony'], gap: [0.6, 1.1], sparklers: 1, hearts: 1, lanterns: 1, balloons: ['#f3d9a4', '#dfe3ea', '#d4af37', '#e8a598'], foil: 'heart' },
+  festival:    { shells: ['peony', 'crackle', 'willow', 'multi', 'ring'], gap: [0.3, 0.7], sparklers: 1, anar: 1, chakri: 1, lanterns: 1, diyas: 1, balloons: ['#ff9f1c', '#ffd23f', '#e91e63', '#d4af37'] },
+  special:     { shells: ['peony', 'ring', 'crackle', 'willow'], gap: [0.5, 1.0], sparklers: 1, balloons: ['#4d7cff', '#ffd36b', '#dfe3ea', '#ff6f91'] },
 };
 const SHELL_COLORS = ['#ff3b3b', '#ffd23b', '#3bff6e', '#3bb0ff', '#c43bff', '#ff8a3b', '#ffffff', '#ff3bb0'];
 
@@ -275,6 +275,13 @@ class Rockets {
 }
 
 // ---------- rising things: balloons, hearts, sky lanterns ----------
+function starGeometry() {
+  const s = new THREE.Shape();
+  for (let i = 0; i < 10; i++) { const a = Math.PI / 2 + i * Math.PI / 5, r = i % 2 ? 0.24 : 0.55; s[i ? 'lineTo' : 'moveTo'](Math.cos(a) * r, Math.sin(a) * r); }
+  s.closePath();
+  const g = new THREE.ExtrudeGeometry(s, { depth: 0.12, bevelEnabled: true, bevelSize: 0.1, bevelThickness: 0.1, bevelSegments: 6 });
+  g.center(); return g;
+}
 function heartGeometry() {
   const s = new THREE.Shape();
   s.moveTo(0, 0.25); s.bezierCurveTo(0, 0.3, -0.05, 0.45, -0.25, 0.45); s.bezierCurveTo(-0.55, 0.45, -0.55, 0.1, -0.55, 0.1);
@@ -285,19 +292,31 @@ function heartGeometry() {
 }
 
 class Risers {
-  constructor(parent, kind, colors) {
+  constructor(parent, kind, colors, foil = 'star') {
     this.items = []; this.kind = kind;
     const n = kind === 'balloon' ? 12 : kind === 'heart' ? 14 : 9;
     const heartGeo = kind === 'heart' ? heartGeometry() : null;
     for (let i = 0; i < n; i++) {
       const g = new THREE.Group(); let flame = null, body;
       if (kind === 'balloon') {
-        const col = new THREE.Color(pick(colors));
-        body = new THREE.Mesh(new THREE.SphereGeometry(0.22, 32, 24), new THREE.MeshPhysicalMaterial({ color: col, roughness: 0.18, clearcoat: 1, clearcoatRoughness: 0.05, sheen: 0.3 }));
-        body.scale.set(1, 1.18, 1); g.add(body);
-        const knot = new THREE.Mesh(new THREE.ConeGeometry(0.035, 0.06, 12), body.material); knot.position.y = -0.27; knot.rotation.x = Math.PI; g.add(knot);
-        const pts = Array.from({ length: 10 }, (_, k) => new THREE.Vector3(Math.sin(k * 0.8) * 0.03, -0.3 - k * 0.07, 0));
-        g.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({ color: 0xdddddd, transparent: true, opacity: 0.6 })));
+        // Gen Z party balloons: mirror-chrome, soft matte pastel, and foil stars / hearts
+        const col = new THREE.Color(colors[i % colors.length]);
+        const type = i % 4 === 3 ? 'foil' : i % 2 ? 'matte' : 'chrome';
+        const mat = type === 'matte'
+          ? new THREE.MeshPhysicalMaterial({ color: col.clone().lerp(new THREE.Color('#ffffff'), 0.25), roughness: 0.55, clearcoat: 0.6, clearcoatRoughness: 0.4, sheen: 0.5, sheenColor: new THREE.Color('#ffffff') })
+          : new THREE.MeshPhysicalMaterial({ color: col, metalness: 1, roughness: type === 'foil' ? 0.22 : 0.06, clearcoat: 1, clearcoatRoughness: 0.05, envMapIntensity: 1.6 });
+        if (type === 'foil') {
+          body = new THREE.Mesh(foil === 'heart' ? heartGeometry() : starGeometry(), mat);
+          body.scale.setScalar(foil === 'heart' ? 0.42 : 0.5); if (foil === 'heart') body.rotation.z = Math.PI;
+          g.add(body);
+        } else {
+          body = new THREE.Mesh(new THREE.SphereGeometry(0.22, 40, 28), mat);
+          body.scale.set(1, 1.15, 1); g.add(body);
+          const knot = new THREE.Mesh(new THREE.ConeGeometry(0.035, 0.06, 12), mat); knot.position.y = -0.27; knot.rotation.x = Math.PI; g.add(knot);
+        }
+        const pts = Array.from({ length: 18 }, (_, k) => new THREE.Vector3(Math.sin(k * 1.3) * 0.035, -0.28 - k * 0.04, Math.cos(k * 1.3) * 0.035));   // curly ribbon
+        g.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({ color: col, transparent: true, opacity: 0.8 })));
+        g.scale.setScalar(rand(0.85, 1.25));
       } else if (kind === 'heart') {
         body = new THREE.Mesh(heartGeo, new THREE.MeshPhysicalMaterial({ color: pick(['#ff2d55', '#ff6b8b', '#e0003a', '#ff9bb3']), roughness: 0.25, clearcoat: 1 }));
         body.rotation.z = Math.PI; g.add(body); g.scale.setScalar(rand(0.25, 0.45));
@@ -368,11 +387,12 @@ export function createCelebration(stage, occasion, theme) {
   if (plan.chakri) parts.push(new Chakri(root, sparks, -0.95, -1.2, 2.5), new Chakri(root, sparks, 0.95, -1.2, 3.4));
   const rockets = new Rockets(root, sparks, plan, theme);
   const risers = [];
-  if (plan.balloons) risers.push(new Risers(root, 'balloon', plan.balloons));
+  if (plan.balloons) risers.push(new Risers(root, 'balloon', plan.balloons, plan.foil));
   if (plan.hearts) risers.push(new Risers(root, 'heart'));
   if (plan.lanterns) risers.push(new Risers(root, 'lantern'));
   const diyas = plan.diyas ? new Diyas(root) : null;
   const couples = plan.couples ? new Couples(root) : null;
+  const party = plan.party ? new Party(root) : null;
   const yearSky = plan.yearSky ? new YearSky(root, p => {   // the new year has formed: big bursts around it
     rockets.burst({ p: p.clone().add(new THREE.Vector3(0, 0.3, -0.5)), color: '#ffd23f', shape: 'ring' });
     rockets.burst({ p: p.clone().add(new THREE.Vector3(-2.2, -0.4, -0.8)), color: '#ffffff', shape: 'lightning' });
@@ -396,6 +416,7 @@ export function createCelebration(stage, occasion, theme) {
       risers.forEach(r => r.update(t, dt));
       diyas?.update(t);
       couples?.update(k, dt, stage.camera);
+      party?.update(k, dt, stage.camera);
       yearSky?.update(k, dt, stage.camera);
       sparks.update(dt, stage.camera, stage.renderer);
     },
