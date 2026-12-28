@@ -173,6 +173,20 @@ body.wish { overflow: hidden; height: 100vh; height: 100svh; overscroll-behavior
 .photo-drop { flex: none; width: 84px; height: 84px; border-radius: 50%; border: 2px dashed #f3c46b88; display: grid; place-items: center; text-align: center;
   font-size: 12px; line-height: 1.4; color: #f3c46bcc; cursor: pointer; overflow: hidden; background: #ffffff08; margin: 0; }
 .photo-drop img { width: 100%; height: 100%; object-fit: cover; }
+.clipper { margin-top: 4px; }
+.clip-video { position: relative; width: 100%; max-width: 360px; aspect-ratio: 16/9; border-radius: 12px; overflow: hidden; background: #000; margin: 0 auto 10px; border: 1px solid #ffffff1f; }
+.clip-video > div, .clip-video iframe { position: absolute; inset: 0; width: 100%; height: 100%; }
+.clip-msg { display: grid; place-items: center; text-align: center; padding: 12px; color: #ffe2a8; background: #000c; font-size: 14px; }
+.clip-msg[hidden] { display: none; }
+.clip-bar { display: flex; align-items: center; gap: 12px; margin-bottom: 8px; }
+.clip-play { width: 42px; height: 42px; border-radius: 50%; border: 0; background: linear-gradient(180deg, #ffe08a, #e0a83a); color: #2a0710; font-size: 15px; font-weight: 700; cursor: pointer; flex: none; }
+.clip-range { font-size: 15px; } .clip-range b { color: #ffe2a8; } .clip-range small { opacity: .6; margin-left: 4px; }
+.clip-track { position: relative; height: 56px; border-radius: 12px; background: #ffffff0d; overflow: hidden; touch-action: none; cursor: pointer; user-select: none; }
+.clip-wave { position: absolute; inset: 0; width: 100%; height: 100%; }
+.clip-win { position: absolute; top: 0; bottom: 0; left: 0; width: 20%; min-width: 24px; border: 3px solid #fff; border-radius: 10px; background: #f3c46b33;
+  box-shadow: 0 0 0 9999px #0007; cursor: grab; }
+.clip-win:active { cursor: grabbing; }
+.clip-head { position: absolute; top: 4px; bottom: 4px; left: 0; width: 2px; background: #fff; border-radius: 2px; }
 .fade-up { opacity: 0; transform: translateY(18px); transition: opacity .9s ease, transform .9s cubic-bezier(.2,.8,.2,1); }
 .fade-up.in { opacity: 1; transform: none; }
 .hidden { display: none !important; }

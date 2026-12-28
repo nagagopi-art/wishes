@@ -1,4 +1,5 @@
 import { renderHeader, OCCASIONS, api, esc, toast, $ } from './common.js';
+import { createClipper, youTubeId, fmtTime } from './clipper.js';
 import { createStage, buildOccasionObject, makeSparkles, THEMES } from './scenes.js';
 
 const params = new URLSearchParams(location.search);
@@ -8,7 +9,7 @@ let mode = 'now';
 const SONG_LANGS = [['tune', 'Default song'], ['telugu', 'Telugu'], ['tamil', 'Tamil'], ['english', 'English'], ['hindi', 'Hindi'], ['malayalam', 'Malayalam'], ['kannada', 'Kannada']];
 const BUILTIN_SONG = { birthday: 'Happy Birthday', newyear: 'Auld Lang Syne', valentine: 'Für Elise', anniversary: 'Canon in D', festival: 'a festive tune with tabla', special: 'Ode to Joy' };
 const SONG_QUERY = { birthday: 'birthday song', newyear: 'new year song', valentine: 'love song', anniversary: 'anniversary wedding song', festival: 'festival celebration song', special: 'celebration song' };
-let songLang = 'tune', photoData = null, songLen = 45;
+let songLang = 'tune', photoData = null, songLen = 45, clipper = null;
 
 // ---------- live 3D preview ----------
 const stage = createStage($('#preview'), { theme: occasion, camPos: [0, 0.35, 4.6], target: [0, 0.15, 0] });
@@ -66,15 +67,12 @@ function renderForm() {
         <div class="field" style="margin-top:12px"><label for="songUrl">Paste the YouTube song link</label>
           <input id="songUrl" type="url" inputmode="url" placeholder="https://youtu.be/…" autocomplete="off">
           <div class="hint">On YouTube tap <b>Share → Copy link</b>, then paste it here.</div></div>
-        <div class="row2">
-          <div class="field"><label for="songStart">Start from (min:sec)</label>
-            <input id="songStart" inputmode="numeric" placeholder="0:00" maxlength="6" autocomplete="off">
-            <div class="hint">e.g. 1:05 to start at the chorus.</div></div>
-          <div class="field"><label>Play for</label>
-            <div class="seg" id="songLen">
-              <button type="button" data-s="30">30 sec</button><button type="button" data-s="45" class="on">45 sec</button><button type="button" data-s="60">60 sec</button>
-            </div></div>
-        </div>
+        <input id="songStart" type="hidden">
+        <div class="field"><label>Song length</label>
+          <div class="seg" id="songLen">
+            <button type="button" data-s="30">30 sec</button><button type="button" data-s="45" class="on">45 sec</button><button type="button" data-s="60">60 sec</button>
+          </div></div>
+        <div class="clipper" id="clipper" hidden></div>
       </div>
     </fieldset>
 
@@ -121,16 +119,21 @@ function renderForm() {
     updateSong();
   };
   updateSong();
+  // Instagram-style cropper: paste a link -> listen and drag to pick the 30/45/60 s part
+  clipper = createClipper($('#clipper'), { onChange: s => ($('#songStart').value = fmtTime(s)) });
   document.querySelectorAll('#songLen button').forEach(b => b.onclick = () => {
     songLen = +b.dataset.s; document.querySelectorAll('#songLen button').forEach(x => x.classList.toggle('on', x === b));
+    clipper.setLength(songLen);
   });
-  // Pre-fill "Start from" from a link's t= (YouTube's Share → Start at)
-  $('#songUrl').addEventListener('input', () => {
-    const m = $('#songUrl').value.match(/[?&](?:t|start)=(?:(\d+)h)?(?:(\d+)m)?(?:(\d+)s?)?/);
-    if (!m) return;
-    const sec = (+(m[1] || 0)) * 3600 + (+(m[2] || 0)) * 60 + (+(m[3] || 0));
-    $('#songStart').value = `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`;
-  });
+  clipper.setLength(songLen);
+  const onLink = () => {
+    const url = $('#songUrl').value.trim(), id = youTubeId(url);
+    if (!id) { if (!url) clipper.hide(); return; }
+    const m = url.match(/[?&](?:t|start)=(?:(\d+)h)?(?:(\d+)m)?(?:(\d+)s?)?/);
+    clipper.load(id, m ? (+(m[1] || 0)) * 3600 + (+(m[2] || 0)) * 60 + (+(m[3] || 0)) : null);
+  };
+  $('#songUrl').addEventListener('input', onLink);
+  $('#songUrl').addEventListener('change', onLink);
   $('#chips').onclick = e => {
     const b = e.target.closest('.chip'); if (!b) return;
     const prevDefault = OCCASIONS[occasion].defaultMessage;
@@ -161,7 +164,6 @@ async function submit(e) {
     revealAt: iso('revealAt'),
     songLang: songLang === 'tune' ? '' : songLang, songUrl: songLang === 'tune' ? '' : v('songUrl'), photo: photoData, songStart: v('songStart'), songLength: songLen,
   };
-  if (body.songLang && body.songStart && !/^(\d{1,2}:)?\d{1,4}$/.test(body.songStart)) return ($('#err').textContent = 'Write the song start time like 1:05.');
   if (body.songLang && !body.songUrl) return ($('#err').textContent = 'Paste a YouTube song link, or choose "Default song".');
   if (mode === 'schedule') {
     if (!v('sendAt')) return ($('#err').textContent = 'Pick the date and time to send.');
@@ -169,6 +171,7 @@ async function submit(e) {
     if ($('#lockSame').checked && !body.revealAt) body.revealAt = body.sendAt;
   }
   $('#err').textContent = '';
+  clipper?.pause();
   const btn = $('#submitBtn'); btn.disabled = true; btn.textContent = 'Wrapping your gift…';
   try {
     renderSuccess(await api('/api/wishes', { method: 'POST', body }));
@@ -198,6 +201,7 @@ function showPhoto() {
 function updateSong() {
   const yt = songLang !== 'tune';
   $('#songYt').classList.toggle('hidden', !yt);
+  if (!yt) clipper?.pause();
   $('#songBuiltin').classList.toggle('hidden', yt);
   $('#songBuiltin').innerHTML = `Default ${OCCASIONS[occasion].label} song: <b>${BUILTIN_SONG[occasion]}</b>, plays when the gift opens. Or pick a language to use a real song from YouTube.`;
   if (yt) {
