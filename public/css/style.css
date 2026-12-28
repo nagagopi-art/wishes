@@ -406,3 +406,7 @@ textarea.mf-handwritten { font-size: 22px; }
 .label-row { display: flex !important; align-items: center; justify-content: space-between; gap: 8px; }
 .shuffle-btn { border: 1.5px solid #3df5ff66; background: #3df5ff14; color: var(--cyan); border-radius: 999px; padding: 4px 10px; font: 800 11px var(--sans); letter-spacing: .02em; text-transform: none; cursor: pointer; }
 .shuffle-btn:active { transform: scale(.95); }
+
+/* small, faint creator credit on every page; never blocks taps */
+.credit { position: fixed; right: 12px; bottom: max(8px, env(safe-area-inset-bottom)); z-index: 2; pointer-events: none; user-select: none;
+  font: 500 11px/1 var(--sans); letter-spacing: .6px; color: #ffffff; opacity: .32; text-shadow: 0 1px 4px #0008; }
