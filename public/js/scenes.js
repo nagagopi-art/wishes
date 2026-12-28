@@ -13,7 +13,7 @@ import { Reflector } from 'three/addons/objects/Reflector.js';
 import { BG_GLSL, bgParams } from './bg-shader.js';
 
 export const THEMES = {
-  gift:        { glow: '#4c1d95', edge: '#05031a', rim: '#c084fc', spark: '#ffc9a0', confetti: ['#ffd36b', '#ff4d6d', '#ffffff', '#f7a1c4'] },
+  gift:        { glow: '#5a1a24', edge: '#07040a', rim: '#ffcf9a', spark: '#ffd6a0', confetti: ['#ffd36b', '#ff4d6d', '#ffffff', '#f7a1c4'] },
   newyear:     { glow: '#7a1414', edge: '#120304', rim: '#ffb060', spark: '#ffd27a', confetti: ['#ffd36b', '#f29b38', '#ffffff', '#e0453a'] },
   valentine:   { glow: '#86104a', edge: '#16030c', rim: '#ff5c9a', spark: '#ffb3cf', confetti: ['#ff3b6b', '#ff9ebd', '#ffffff', '#c2003b'] },
   birthday:    { glow: '#0d6278', edge: '#03151b', rim: '#62e3ff', spark: '#c9f6ff', confetti: ['#ffd36b', '#ff6fa5', '#62e3ff', '#9bff8a', '#ffffff'] },
@@ -216,98 +216,104 @@ function normalize(inner, size = 1.6, idle = 'sway') {
 
 // ---------- gift box ----------
 // Holographic foil texture: diagonal rainbow bands with soft light streaks (scrolled over time for shimmer)
-function holoTexture() {
-  const c = document.createElement('canvas'); c.width = c.height = 512;
-  const g = c.getContext('2d');
-  const grd = g.createLinearGradient(0, 0, 512, 512);
-  const cols = ['#ff4fd8', '#a78bfa', '#3df5ff', '#c6ff3d', '#ffd36b', '#ff4fd8'];
-  for (let k = 0; k < 2; k++) cols.forEach((col, i) => grd.addColorStop(Math.min(1, (k + i / (cols.length - 1)) / 2), col));
-  g.fillStyle = grd; g.fillRect(0, 0, 512, 512);
-  g.globalCompositeOperation = 'screen';
-  for (let i = 0; i < 7; i++) {                       // glossy streaks
-    const x = (i / 7) * 640 - 64, sg = g.createLinearGradient(x, 0, x + 70, 0);
-    sg.addColorStop(0, 'rgba(255,255,255,0)'); sg.addColorStop(0.5, `rgba(255,255,255,${0.12 + (i % 3) * 0.08})`); sg.addColorStop(1, 'rgba(255,255,255,0)');
-    g.save(); g.translate(256, 256); g.rotate(-0.6); g.translate(-256, -256); g.fillStyle = sg; g.fillRect(x, -200, 70, 912); g.restore();
-  }
-  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping;
-  return t;
-}
-
-// Glowing neon tubes along the 12 edges of a box (origin at the bottom centre)
-function neonEdges(w, h, d, mat, r = 0.016) {
-  const grp = new THREE.Group(), seg = (len, axis, x, y, z) => {
-    const m = new THREE.Mesh(new THREE.CylinderGeometry(r, r, len, 8), mat);
-    if (axis === 'x') m.rotation.z = Math.PI / 2; if (axis === 'z') m.rotation.x = Math.PI / 2;
-    m.position.set(x, y, z); grp.add(m);
+// Luxury wrapping paper: deep wine colour with a tone-on-tone embossed lattice (colour map + bump map)
+function wrapTextures() {
+  const N = 1024, mk = () => { const c = document.createElement('canvas'); c.width = c.height = N; return c; };
+  const col = mk(), bump = mk(), g = col.getContext('2d'), b = bump.getContext('2d');
+  const base = g.createLinearGradient(0, 0, N, N); base.addColorStop(0, '#5e0b1a'); base.addColorStop(1, '#4a0814');
+  g.fillStyle = base; g.fillRect(0, 0, N, N); b.fillStyle = '#808080'; b.fillRect(0, 0, N, N);
+  const step = 128;
+  const draw = (ctx, line, dot) => {
+    ctx.strokeStyle = line; ctx.lineWidth = 3;
+    for (let k = -N; k <= 2 * N; k += step) {
+      ctx.beginPath(); ctx.moveTo(k, 0); ctx.lineTo(k + N, N); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(k, N); ctx.lineTo(k + N, 0); ctx.stroke();
+    }
+    ctx.fillStyle = dot;
+    for (let y = 0; y <= N; y += step) for (let x = 0; x <= N; x += step) {
+      for (const [dx, dy] of [[0, 0], [step / 2, step / 2]]) {
+        ctx.save(); ctx.translate(x + dx, y + dy); ctx.rotate(Math.PI / 4);
+        ctx.fillRect(-7, -7, 14, 14); ctx.restore();                       // little embossed diamonds
+      }
+    }
   };
-  for (const sx of [-1, 1]) for (const sz of [-1, 1]) seg(h, 'y', sx * w / 2, h / 2, sz * d / 2);
-  for (const y of [0, h]) for (const sz of [-1, 1]) seg(w, 'x', 0, y, sz * d / 2);
-  for (const y of [0, h]) for (const sx of [-1, 1]) seg(d, 'z', sx * w / 2, y, 0);
-  return grp;
+  draw(g, 'rgba(255,190,150,0.10)', 'rgba(255,205,160,0.16)');
+  draw(b, '#b8b8b8', '#d0d0d0');
+  for (let i = 0; i < 9000; i++) {                                           // paper grain
+    const x = Math.random() * N, y = Math.random() * N, v = 110 + Math.random() * 40;
+    b.fillStyle = `rgb(${v},${v},${v})`; b.fillRect(x, y, 2, 2);
+  }
+  const map = new THREE.CanvasTexture(col); map.colorSpace = THREE.SRGBColorSpace;
+  const bm = new THREE.CanvasTexture(bump);
+  for (const t of [map, bm]) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(1.4, 1.4); t.anisotropy = 8; }
+  return { map, bump: bm };
 }
 
-// Neon holographic gift box: holo-foil wrapping, glowing neon edges, lime ribbon, hot-pink bow
+// A ribbon tail with a V-cut end, gently curved, lying on the lid
+function tailGeometry(len = 0.62, w = 0.17) {
+  const sh = new THREE.Shape();
+  sh.moveTo(-w / 2, 0); sh.lineTo(w / 2, 0); sh.lineTo(w / 2, len); sh.lineTo(0, len - 0.09); sh.lineTo(-w / 2, len); sh.closePath();
+  const geo = new THREE.ExtrudeGeometry(sh, { depth: 0.012, bevelEnabled: false, curveSegments: 4, steps: 1 });
+  const pos = geo.attributes.position;                                       // drape: bend it down over the lid edge
+  for (let i = 0; i < pos.count; i++) { const y = pos.getY(i); pos.setZ(i, pos.getZ(i) - Math.max(0, y - len * 0.55) ** 2 * 1.6); }
+  geo.computeVertexNormals(); return geo;
+}
+
+// Realistic luxury gift box: embossed wine wrapping paper, champagne-gold satin ribbon, a big satin bow and a gift tag
 export function buildGiftBox() {
   const g = new THREE.Group();
   const W = 1.5, H = 1.3;
-  const holoTex = holoTexture();
-  const holo = () => phys({
-    color: 0xffffff, map: holoTex, metalness: 0.72, roughness: 0.16, clearcoat: 1, clearcoatRoughness: 0.05,
-    iridescence: 1, iridescenceIOR: 1.7, iridescenceThicknessRange: [180, 820], envMapIntensity: 1.25,
-    emissive: 0xffffff, emissiveMap: holoTex, emissiveIntensity: 0.14,
-  });
-  const ribbon = () => new THREE.MeshStandardMaterial({ color: 0xc6ff3d, emissive: 0xb6f52a, emissiveIntensity: 0.55, roughness: 0.35, metalness: 0.2 });
-  const bowMat = () => new THREE.MeshStandardMaterial({ color: 0xff4fd8, emissive: 0xff3fd0, emissiveIntensity: 1.25, roughness: 0.3, metalness: 0.2 });
-  const neon = () => new THREE.MeshBasicMaterial({ color: new THREE.Color(3, 0.6, 2.6) });   // >1 so the bloom makes it glow
+  const tex = wrapTextures();
+  const paper = () => phys({ color: 0xffffff, map: tex.map, bumpMap: tex.bump, bumpScale: 1.4, roughness: 0.62, metalness: 0,
+    sheen: 0.35, sheenColor: new THREE.Color('#ff9fb0'), sheenRoughness: 0.5, clearcoat: 0.2, clearcoatRoughness: 0.55 });
+  const satin = () => phys({ color: 0xd9ad62, metalness: 0.45, roughness: 0.32, clearcoat: 0.5, clearcoatRoughness: 0.25,
+    sheen: 0.8, sheenColor: new THREE.Color('#ffe8b8'), sheenRoughness: 0.35, envMapIntensity: 0.9, side: THREE.DoubleSide });
 
-  const bodyMat = holo(), bodyRib = ribbon(), bodyNeon = neon();
+  const bodyMat = paper(), bodyRib = satin();
   const body = new THREE.Group();
-  const box = new THREE.Mesh(new RoundedBoxGeometry(W, H, W, 5, 0.05), bodyMat); box.position.y = H / 2; body.add(box);
-  const r1 = new THREE.Mesh(new THREE.BoxGeometry(W + 0.012, H - 0.02, 0.22), bodyRib); r1.position.y = H / 2; body.add(r1);
-  const r2 = new THREE.Mesh(new THREE.BoxGeometry(0.22, H - 0.02, W + 0.012), bodyRib); r2.position.y = H / 2; body.add(r2);
-  body.add(neonEdges(W + 0.01, H, W + 0.01, bodyNeon));
+  const box = new THREE.Mesh(new RoundedBoxGeometry(W, H, W, 6, 0.035), bodyMat); box.position.y = H / 2; body.add(box);
+  const r1 = new THREE.Mesh(new RoundedBoxGeometry(W + 0.016, H - 0.01, 0.2, 2, 0.006), bodyRib); r1.position.y = H / 2; body.add(r1);
+  const r2 = new THREE.Mesh(new RoundedBoxGeometry(0.2, H - 0.01, W + 0.016, 2, 0.006), bodyRib); r2.position.y = H / 2; body.add(r2);
   g.add(body);
 
   // Lid has its own materials so it can fade out independently
-  const lidMat = holo(), lidRib = ribbon(), lidBow = bowMat(), lidNeon = neon();
-  [lidMat, lidRib, lidBow, lidNeon].forEach(m => (m.transparent = true));
+  const lidMat = paper(), lidRib = satin(), lidBow = satin(), tagMat = phys({ color: 0xf6eedd, roughness: 0.8 });
+  [lidMat, lidRib, lidBow, tagMat].forEach(m => (m.transparent = true));
   const lid = new THREE.Group(); lid.position.y = H;
-  const LW = W + 0.1, LH = 0.3;
-  const lidBox = new THREE.Mesh(new RoundedBoxGeometry(LW, LH, LW, 5, 0.05), lidMat); lidBox.position.y = LH / 2 - 0.04; lid.add(lidBox);
-  const l1 = new THREE.Mesh(new THREE.BoxGeometry(LW + 0.012, LH + 0.012, 0.22), lidRib); l1.position.y = LH / 2 - 0.04; lid.add(l1);
-  const l2 = new THREE.Mesh(new THREE.BoxGeometry(0.22, LH + 0.012, LW + 0.012), lidRib); l2.position.y = LH / 2 - 0.04; lid.add(l2);
-  const lidEdges = neonEdges(LW + 0.01, LH, LW + 0.01, lidNeon); lidEdges.position.y = -0.04; lid.add(lidEdges);
+  const LW = W + 0.08, LH = 0.28;
+  const lidBox = new THREE.Mesh(new RoundedBoxGeometry(LW, LH, LW, 6, 0.03), lidMat); lidBox.position.y = LH / 2 - 0.04; lid.add(lidBox);
+  const l1 = new THREE.Mesh(new RoundedBoxGeometry(LW + 0.016, LH + 0.014, 0.2, 2, 0.006), lidRib); l1.position.y = LH / 2 - 0.04; lid.add(l1);
+  const l2 = new THREE.Mesh(new RoundedBoxGeometry(0.2, LH + 0.014, LW + 0.016, 2, 0.006), lidRib); l2.position.y = LH / 2 - 0.04; lid.add(l2);
 
-  // Bow: four flattened neon loops + knot + tails
-  const bow = new THREE.Group(); bow.position.y = LH - 0.02;
-  const loopGeo = new THREE.TorusGeometry(0.3, 0.07, 20, 64);
-  for (let i = 0; i < 4; i++) {
+  // Bow: six satin loops in two layers, a wrapped knot and two V-cut tails
+  const bow = new THREE.Group(); bow.position.y = LH - 0.03; bow.scale.setScalar(1.25);
+  // each loop is a flat band of ribbon: an open, oval cylinder whose height is the ribbon width
+  const loopGeo = new THREE.CylinderGeometry(0.25, 0.25, 0.17, 64, 1, true); loopGeo.rotateX(Math.PI / 2);
+  const loops = [[0.2, 1, 0.75], [Math.PI / 2 + 0.2, 0.92, 0.7], [Math.PI / 4 + 0.2, 0.72, 0.62]];
+  for (const [rot, sc, lift] of loops) for (const side of [-1, 1]) {
+    const pivot = new THREE.Group(); pivot.rotation.y = rot; bow.add(pivot);
     const loop = new THREE.Mesh(loopGeo, lidBow);
-    const side = i % 2 ? 1 : -1, big = i < 2;
-    loop.scale.set(big ? 1 : 0.8, big ? 0.72 : 0.6, 0.35);
-    const pivot = new THREE.Group(); pivot.rotation.y = big ? 0.35 : Math.PI / 2 + 0.35; bow.add(pivot);
-    loop.position.set(side * (big ? 0.3 : 0.24), big ? 0.2 : 0.16, 0);
-    loop.rotation.z = side * (big ? -0.55 : -0.7);
+    loop.scale.set(sc, sc * lift, 1);
+    loop.position.set(side * 0.26 * sc, 0.17 * sc, 0); loop.rotation.z = side * -0.5;
     pivot.add(loop);
   }
-  const knot = new THREE.Mesh(new THREE.SphereGeometry(0.11, 32, 16), lidBow); knot.scale.set(1.1, 0.8, 1); knot.position.y = 0.06; bow.add(knot);
+  const knot = new THREE.Mesh(new RoundedBoxGeometry(0.2, 0.13, 0.2, 3, 0.05), lidBow); knot.position.y = 0.07; bow.add(knot);
+  const tg = tailGeometry();
   for (const s of [-1, 1]) {
-    const tail = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.02, 0.55), lidBow);
-    tail.position.set(s * 0.16, 0.01, 0.22); tail.rotation.set(0.1, s * 0.5, 0); bow.add(tail);
+    const tail = new THREE.Mesh(tg, lidBow);
+    tail.rotation.set(-Math.PI / 2, 0, s * 0.45 + Math.PI); tail.position.set(s * 0.05, 0.02, 0.05); bow.add(tail);
   }
   lid.add(bow);
+
+  // A little cream gift tag on a gold string, hanging from the bow
+  const tag = new THREE.Group(); tag.position.set(0.32, 0.02, LW / 2 + 0.02);
+  const card = new THREE.Mesh(new RoundedBoxGeometry(0.2, 0.28, 0.008, 2, 0.01), tagMat); card.position.y = -0.2; card.rotation.z = 0.12; tag.add(card);
+  const str = new THREE.Mesh(new THREE.CylinderGeometry(0.003, 0.003, 0.12, 6), lidRib); str.position.set(-0.01, -0.04, 0); tag.add(str);
+  lid.add(tag);
   g.add(lid);
 
-  // Shimmer: the holo foil slides, and the neon edges cycle through pink -> violet -> cyan -> lime
-  const hsl = new THREE.Color();
-  const update = t => {
-    holoTex.offset.set(t * 0.05, t * 0.03);
-    const glow = 2.6 + 0.5 * Math.sin(t * 3);
-    hsl.setHSL((0.86 + t * 0.06) % 1, 1, 0.5); bodyNeon.color.copy(hsl).multiplyScalar(glow);
-    hsl.setHSL((0.86 + t * 0.06 + 0.33) % 1, 1, 0.5); lidNeon.color.copy(hsl).multiplyScalar(glow);
-  };
-
-  g.userData = { lid, body, H, lidMats: [lidMat, lidRib, lidBow, lidNeon], bodyMats: [bodyMat, bodyRib, bodyNeon], height: H + LH + 0.5, update };
+  const update = t => { tag.rotation.z = Math.sin(t * 1.3) * 0.06; };   // the tag sways a little
+  g.userData = { lid, body, H, lidMats: [lidMat, lidRib, lidBow, tagMat], bodyMats: [bodyMat, bodyRib], height: H + LH + 0.5, update };
   return g;
 }
 
