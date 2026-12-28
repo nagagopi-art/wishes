@@ -20,6 +20,11 @@ services:
         generateValue: true
       - key: DEFAULT_COUNTRY_CODE
         value: "91"
+      # Free Turso cloud database: keeps accounts and wishes when Render's free plan restarts (its disk is wiped)
+      - key: TURSO_DATABASE_URL
+        sync: false
+      - key: TURSO_AUTH_TOKEN
+        sync: false
       # Site's own email sender (Brevo HTTP API; SMTP is blocked on Render free)
       - key: BREVO_API_KEY
         sync: false

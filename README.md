@@ -106,4 +106,11 @@ Meta charges a small fee per template message, which varies by country and categ
 | POST | `/api/messages/:id/sent` | Mark a manual (due) message as sent |
 
 ## Deploying
-Use any host that runs Node 22+ with a persistent disk for `data/` (a VPS, Render or Railway with a volume, Fly.io with a volume). Set `BASE_URL` to your public URL, set a strong `SESSION_SECRET`, and set `NODE_ENV=production` (secure cookies over HTTPS).
+**Database:** by default data is kept in `data/wishes.db`. Hosts without a persistent disk (Render's free plan wipes it on every restart or sleep, deleting accounts and wishes) should use a free **Turso** database instead:
+1. Sign up at https://turso.tech, create a database (pick a region near your server, e.g. Singapore/Mumbai).
+2. Copy its URL (`libsql://…turso.io`) and create a database token.
+3. Set `TURSO_DATABASE_URL` and `TURSO_AUTH_TOKEN` in the host's environment. Tables are created automatically on start; the log shows `[database] Turso cloud database`.
+
+**Logins** last until the user taps Logout (400-day cookie, renewed on every visit). Keep `SESSION_SECRET` fixed, or everyone is logged out when it changes.
+
+Otherwise use any host that runs Node 22+ with a persistent disk for `data/` (a VPS, Render or Railway with a volume, Fly.io with a volume). Set `BASE_URL` to your public URL, set a strong `SESSION_SECRET`, and set `NODE_ENV=production` (secure cookies over HTTPS).

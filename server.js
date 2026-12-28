@@ -106,45 +106,57 @@ function publicWish(w) {
   };
 }
 
-const getWish = db.prepare('SELECT * FROM wishes WHERE slug = ?');
-const queueMsg = db.prepare('INSERT INTO message_queue (wish_id, channel, to_address, send_at) VALUES (?, ?, ?, ?)');
-const msgsForWish = db.prepare('SELECT id, channel, to_address, send_at, status, sent_at, last_error FROM message_queue WHERE wish_id = ? ORDER BY id');
+const getWish = slug => db.get('SELECT * FROM wishes WHERE slug = ?', slug);
+const queueMsg = (...a) => db.run('INSERT INTO message_queue (wish_id, channel, to_address, send_at) VALUES (?, ?, ?, ?)', ...a);
+const msgsForWish = id => db.all('SELECT id, channel, to_address, send_at, status, sent_at, last_error FROM message_queue WHERE wish_id = ? ORDER BY id', id);
+
+// Express 4 doesn't catch errors from async handlers; pass them on to the error handler below.
+const h = fn => (req, res, next) => fn(req, res, next).catch(next);
+
+// Logged in AND the account still exists. Refreshes the cookie so people stay logged in until they log out.
+const requireUser = h(async (req, res, next) => {
+  const u = req.userId && await db.get('SELECT id, name, email FROM users WHERE id = ?', req.userId);
+  if (!u) { auth.clearSession(res); return res.status(401).json({ error: 'Please log in or create a free account first.' }); }
+  req.user = u; auth.setSession(res, u.id); next();
+});
 
 // ---------- auth API ----------
 const authLimit = rateLimit(20, 15 * 60e3);
 
-app.post('/api/auth/register', authLimit, (req, res) => {
+app.post('/api/auth/register', authLimit, h(async (req, res) => {
   const name = clean(req.body.name, 60), email = clean(req.body.email, 120).toLowerCase();
   const password = String(req.body.password || '');
   if (!name || !isEmail(email)) return res.status(400).json({ error: 'Please enter your name and a valid email.' });
   if (password.length < 6) return res.status(400).json({ error: 'Password must be at least 6 characters.' });
-  if (db.prepare('SELECT 1 FROM users WHERE email = ?').get(email)) return res.status(409).json({ error: 'An account with this email already exists.' });
-  const r = db.prepare('INSERT INTO users (name, email, password_hash) VALUES (?, ?, ?)').run(name, email, auth.hashPassword(password));
-  auth.setSession(res, Number(r.lastInsertRowid));
+  if (await db.get('SELECT 1 FROM users WHERE email = ?', email)) return res.status(409).json({ error: 'An account with this email already exists. Please log in.' });
+  const r = await db.run('INSERT INTO users (name, email, password_hash) VALUES (?, ?, ?)', name, email, auth.hashPassword(password));
+  auth.setSession(res, r.lastInsertRowid);
   res.json({ user: { name, email } });
-});
+}));
 
-app.post('/api/auth/login', authLimit, (req, res) => {
+app.post('/api/auth/login', authLimit, h(async (req, res) => {
   const email = clean(req.body.email, 120).toLowerCase();
-  const u = db.prepare('SELECT * FROM users WHERE email = ?').get(email);
+  const u = await db.get('SELECT * FROM users WHERE email = ?', email);
   if (!u || !auth.verifyPassword(String(req.body.password || ''), u.password_hash))
     return res.status(401).json({ error: 'Incorrect email or password.' });
   auth.setSession(res, u.id);
   res.json({ user: { name: u.name, email: u.email } });
-});
+}));
 
 app.post('/api/auth/logout', (req, res) => { auth.clearSession(res); res.json({ ok: true }); });
 
-app.get('/api/auth/me', (req, res) => {
-  const u = req.userId && db.prepare('SELECT name, email FROM users WHERE id = ?').get(req.userId);
-  res.json({ user: u || null });
-});
+// Every page calls this; it also renews the login cookie, so people stay logged in until they tap Logout.
+app.get('/api/auth/me', h(async (req, res) => {
+  const u = req.userId && await db.get('SELECT id, name, email FROM users WHERE id = ?', req.userId);
+  if (u) auth.setSession(res, u.id); else if (req.userId) auth.clearSession(res);
+  res.json({ user: u ? { name: u.name, email: u.email } : null });
+}));
 
 app.get('/api/config', (_req, res) => res.json({ emailEnabled, whatsappEnabled, smsEnabled }));
 
 // ---------- wishes API ----------
 // An account is required to create and send wishes (opening a received wish never needs one).
-app.post('/api/wishes', auth.requireAuth, rateLimit(30, 60 * 60e3), (req, res) => {
+app.post('/api/wishes', requireUser, rateLimit(30, 60 * 60e3), h(async (req, res) => {
   const b = req.body || {};
   const occasion = OCCASIONS[b.occasion] ? b.occasion : null;
   const sender = clean(b.senderName, 40), recipient = clean(b.recipientName, 40);
@@ -180,77 +192,79 @@ app.post('/api/wishes', auth.requireAuth, rateLimit(30, 60 * 60e3), (req, res) =
   const wantSms = Boolean(b.sendSms && phone && smsEnabled);
   if (sendAt && !wantEmail && !wantWa && !wantSms) return res.status(400).json({ error: 'To schedule, add their email or mobile number and tick at least one channel.' });
 
-  let slug; do { slug = newSlug(); } while (getWish.get(slug));
-  const r = db.prepare(`INSERT INTO wishes (slug, user_id, occasion, sender_name, recipient_name, message, reveal_at, recipient_email, recipient_phone, music, photo)
-                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
-    .run(slug, req.userId, occasion, sender, recipient, message, revealAt, email || null, phone || null, music, photo);
-  const wishId = Number(r.lastInsertRowid);
+  let slug; do { slug = newSlug(); } while (await getWish(slug));
+  const r = await db.run(`INSERT INTO wishes (slug, user_id, occasion, sender_name, recipient_name, message, reveal_at, recipient_email, recipient_phone, music, photo)
+                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    slug, req.user.id, occasion, sender, recipient, message, revealAt, email || null, phone || null, music, photo);
+  const wishId = r.lastInsertRowid;
 
   const when = sendAt || nowIso();
-  if (wantEmail) queueMsg.run(wishId, 'email', email, when);
-  if (wantWa) queueMsg.run(wishId, 'whatsapp', phone, when);
-  if (wantSms) queueMsg.run(wishId, 'sms', phone, when);
+  if (wantEmail) await queueMsg(wishId, 'email', email, when);
+  if (wantWa) await queueMsg(wishId, 'whatsapp', phone, when);
+  if (wantSms) await queueMsg(wishId, 'sms', phone, when);
   setImmediate(processQueue);
 
-  const wish = getWish.get(slug);
+  const wish = await getWish(slug);
   const url = `${baseUrl(req)}/w/${slug}`;
-  res.status(201).json({ wish: publicWish(wish), url, links: shareLinks(wish, url), messages: msgsForWish.all(wishId), sendAt, emailEnabled, whatsappEnabled, smsEnabled });
-});
+  res.status(201).json({ wish: publicWish(wish), url, links: shareLinks(wish, url), messages: await msgsForWish(wishId), sendAt, emailEnabled, whatsappEnabled, smsEnabled });
+}));
 
-app.get('/api/wishes/:slug/photo', (req, res) => {
-  const w = db.prepare('SELECT photo FROM wishes WHERE slug = ?').get(req.params.slug);
+app.get('/api/wishes/:slug/photo', h(async (req, res) => {
+  const w = await db.get('SELECT photo FROM wishes WHERE slug = ?', req.params.slug);
   const m = w?.photo?.match(/^data:(image\/\w+);base64,(.+)$/);
   if (!m) return res.status(404).end();
   res.set({ 'Content-Type': m[1], 'Cache-Control': 'public, max-age=86400', 'X-Content-Type-Options': 'nosniff' });
   res.send(Buffer.from(m[2], 'base64'));
-});
+}));
 
-app.get('/api/wishes/:slug', (req, res) => {
-  const w = getWish.get(req.params.slug);
+app.get('/api/wishes/:slug', h(async (req, res) => {
+  const w = await getWish(req.params.slug);
   if (!w) return res.status(404).json({ error: 'This surprise could not be found.' });
   res.json({ wish: publicWish(w), serverTime: nowIso() });
-});
+}));
 
-app.post('/api/wishes/:slug/open', (req, res) => {
-  const w = getWish.get(req.params.slug);
+app.post('/api/wishes/:slug/open', h(async (req, res) => {
+  const w = await getWish(req.params.slug);
   if (!w) return res.status(404).json({ error: 'Not found' });
-  db.prepare('UPDATE wishes SET views = views + 1, first_opened_at = COALESCE(first_opened_at, ?) WHERE id = ?').run(nowIso(), w.id);
+  await db.run('UPDATE wishes SET views = views + 1, first_opened_at = COALESCE(first_opened_at, ?) WHERE id = ?', nowIso(), w.id);
   res.json({ ok: true });
-});
+}));
 
-app.get('/api/my/wishes', auth.requireAuth, (req, res) => {
-  const rows = db.prepare('SELECT * FROM wishes WHERE user_id = ? ORDER BY id DESC LIMIT 200').all(req.userId);
+app.get('/api/my/wishes', requireUser, h(async (req, res) => {
+  const rows = await db.all('SELECT * FROM wishes WHERE user_id = ? ORDER BY id DESC LIMIT 200', req.user.id);
   const base = baseUrl(req);
   res.json({
-    wishes: rows.map(w => {
+    wishes: await Promise.all(rows.map(async w => {
       const url = `${base}/w/${w.slug}`;
       return { ...publicWish(w), url, views: w.views, firstOpenedAt: w.first_opened_at,
         recipientEmail: w.recipient_email, recipientPhone: w.recipient_phone,
-        messages: msgsForWish.all(w.id), links: shareLinks(w, url) };
-    }),
+        messages: await msgsForWish(w.id), links: shareLinks(w, url) };
+    })),
   });
-});
+}));
 
-app.delete('/api/wishes/:slug', auth.requireAuth, (req, res) => {
-  const r = db.prepare('DELETE FROM wishes WHERE slug = ? AND user_id = ?').run(req.params.slug, req.userId);
-  if (!r.changes) return res.status(404).json({ error: 'Not found' });
+app.delete('/api/wishes/:slug', requireUser, h(async (req, res) => {
+  const w = await db.get('SELECT id FROM wishes WHERE slug = ? AND user_id = ?', req.params.slug, req.user.id);
+  if (!w) return res.status(404).json({ error: 'Not found' });
+  await db.run('DELETE FROM message_queue WHERE wish_id = ?', w.id);   // explicit: remote DBs may not enforce ON DELETE CASCADE
+  await db.run('DELETE FROM wishes WHERE id = ?', w.id);
   res.json({ ok: true });
-});
+}));
 
 // Manage a scheduled message the user owns: cancel it, or mark a manual send as done.
-const ownedMsg = db.prepare('SELECT q.* FROM message_queue q JOIN wishes w ON w.id = q.wish_id WHERE q.id = ? AND w.user_id = ?');
-app.delete('/api/messages/:id', auth.requireAuth, (req, res) => {
-  const m = ownedMsg.get(Number(req.params.id), req.userId);
+const ownedMsg = (id, userId) => db.get('SELECT q.* FROM message_queue q JOIN wishes w ON w.id = q.wish_id WHERE q.id = ? AND w.user_id = ?', id, userId);
+app.delete('/api/messages/:id', requireUser, h(async (req, res) => {
+  const m = await ownedMsg(Number(req.params.id), req.user.id);
   if (!m || m.status !== 'pending') return res.status(400).json({ error: 'Only pending messages can be cancelled.' });
-  db.prepare('DELETE FROM message_queue WHERE id = ?').run(m.id);
+  await db.run('DELETE FROM message_queue WHERE id = ?', m.id);
   res.json({ ok: true });
-});
-app.post('/api/messages/:id/sent', auth.requireAuth, (req, res) => {
-  const m = ownedMsg.get(Number(req.params.id), req.userId);
+}));
+app.post('/api/messages/:id/sent', requireUser, h(async (req, res) => {
+  const m = await ownedMsg(Number(req.params.id), req.user.id);
   if (!m) return res.status(404).json({ error: 'Not found' });
-  db.prepare("UPDATE message_queue SET status = 'sent', sent_at = ? WHERE id = ?").run(nowIso(), m.id);
+  await db.run("UPDATE message_queue SET status = 'sent', sent_at = ? WHERE id = ?", nowIso(), m.id);
   res.json({ ok: true });
-});
+}));
 
 // ---------- scheduled message worker ----------
 let working = false;
@@ -258,33 +272,32 @@ async function processQueue() {
   if (working) return;
   working = true;
   try {
-    const jobs = db.prepare(`SELECT q.*, w.slug FROM message_queue q JOIN wishes w ON w.id = q.wish_id
-                             WHERE q.status = 'pending' AND q.send_at <= ? ORDER BY q.send_at LIMIT 25`).all(nowIso());
+    const jobs = await db.all(`SELECT q.*, w.slug FROM message_queue q JOIN wishes w ON w.id = q.wish_id
+                             WHERE q.status = 'pending' AND q.send_at <= ? ORDER BY q.send_at LIMIT 25`, nowIso());
     for (const job of jobs) {
-      const wish = getWish.get(job.slug);
+      const wish = await getWish(job.slug);
       const link = `${PUBLIC_BASE()}/w/${wish.slug}`;
       const auto = { email: emailEnabled, whatsapp: whatsappEnabled, sms: smsEnabled }[job.channel];
       if (!auto) {   // can't send automatically: show it as "due" in the sender's dashboard
-        db.prepare("UPDATE message_queue SET status = 'manual' WHERE id = ?").run(job.id);
+        await db.run("UPDATE message_queue SET status = 'manual' WHERE id = ?", job.id);
         continue;
       }
       try {
         if (job.channel === 'email') await sendWishEmail(wish, job.to_address, link);
         else if (job.channel === 'sms') await sendSms(wish, job.to_address, link);
         else await sendWhatsApp(wish, job.to_address, link);
-        db.prepare("UPDATE message_queue SET status = 'sent', sent_at = ?, attempts = attempts + 1 WHERE id = ?").run(nowIso(), job.id);
+        await db.run("UPDATE message_queue SET status = 'sent', sent_at = ?, attempts = attempts + 1 WHERE id = ?", nowIso(), job.id);
         console.log(`[queue] ${job.channel} sent for wish ${wish.slug}`);
       } catch (e) {
         const attempts = job.attempts + 1;
         const retryAt = new Date(Date.now() + attempts * 60e3).toISOString();
-        db.prepare('UPDATE message_queue SET attempts = ?, last_error = ?, status = ?, send_at = ? WHERE id = ?')
-          .run(attempts, String(e.message).slice(0, 500), attempts >= 3 ? 'failed' : 'pending', retryAt, job.id);
+        await db.run('UPDATE message_queue SET attempts = ?, last_error = ?, status = ?, send_at = ? WHERE id = ?',
+          attempts, String(e.message).slice(0, 500), attempts >= 3 ? 'failed' : 'pending', retryAt, job.id);
         console.error(`[queue] ${job.channel} failed for ${wish.slug}:`, e.message);
       }
     }
-  } finally { working = false; }
+  } catch (e) { console.error('[queue]', e.message); } finally { working = false; }
 }
-setInterval(processQueue, 15e3);
 
 // ---------- pages ----------
 app.use('/vendor/three', express.static(path.join(__dirname, 'node_modules', 'three'), { maxAge: '7d' }));
@@ -295,8 +308,8 @@ app.use(express.static(PUBLIC, { extensions: ['html'] }));
 const wishTemplate = () => fs.readFileSync(path.join(PUBLIC, 'wish.html'), 'utf8');
 
 // Wish page: server-injects Open Graph tags so WhatsApp/Gmail show a nice preview.
-app.get('/w/:slug', (req, res) => {
-  const w = getWish.get(req.params.slug);
+app.get('/w/:slug', h(async (req, res) => {
+  const w = await getWish(req.params.slug);
   const title = w ? `🎁 ${w.recipient_name}, ${w.sender_name} has left a surprise gift for you` : 'Surprise not found';
   const desc = w ? `Tap to open your ${OCCASIONS[w.occasion].label} surprise.` : 'This link may have expired.';
   res.status(w ? 200 : 404).type('html').send(
@@ -304,7 +317,7 @@ app.get('/w/:slug', (req, res) => {
       `<meta property="og:title" content="${esc(title)}"><meta property="og:description" content="${esc(desc)}">` +
       `<meta property="og:type" content="website"><meta property="og:url" content="${esc(baseUrl(req) + req.originalUrl)}">` +
       `<title>${esc(title)}</title>`));
-});
+}));
 
 // Demo of each animation (the play buttons on the home page)
 app.get('/preview/:occasion', (req, res) => {
@@ -312,9 +325,19 @@ app.get('/preview/:occasion', (req, res) => {
   res.type('html').send(wishTemplate().replace('<!--OG-->', `<title>Preview – ${esc(OCCASIONS[req.params.occasion].label)}</title>`));
 });
 
-app.listen(PORT, () => {
+// Any unexpected error -> JSON 500 for the API, plain text otherwise
+app.use((err, req, res, _next) => {
+  console.error('[error]', req.method, req.originalUrl, err.message);
+  if (res.headersSent) return;
+  res.status(500);
+  req.path.startsWith('/api/') ? res.json({ error: 'Something went wrong. Please try again.' }) : res.send('Something went wrong.');
+});
+
+db.init().then(() => app.listen(PORT, () => {
+  setInterval(processQueue, 15e3);
   console.log(`Surprise Wishes running at http://localhost:${PORT}`);
+  console.log(`[database] ${db.kind === 'turso' ? 'Turso cloud database (data is kept across restarts)' : 'local SQLite file' + (process.env.RENDER ? ' (WARNING: Render free plan wipes this on restart; set TURSO_DATABASE_URL)' : '')}`);
   console.log(`[email]    ${emailEnabled ? `sending from the site via ${emailProvider}` : 'not configured (Brevo, Apps Script or Gmail SMTP; see README)'}`);
   console.log(`[sms]      ${smsEnabled ? `sending from the site via ${smsProvider} (Android gateway)` : 'not configured (set SMS_PROVIDER; see README)'}`);
   console.log(`[whatsapp] ${whatsappEnabled ? 'sending from the site via WhatsApp Cloud API' : 'not configured (set WHATSAPP_TOKEN, WHATSAPP_PHONE_NUMBER_ID, WHATSAPP_TEMPLATE)'}`);
-});
+})).catch(e => { console.error('[database] could not start:', e.message); process.exit(1); });
