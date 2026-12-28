@@ -148,8 +148,7 @@ function renderForm() {
     document.querySelectorAll('.seg button[data-m]').forEach(x => x.classList.toggle('on', x === b));
     $('#scheduleBox').classList.toggle('hidden', mode !== 'schedule');
   });
-  $('#schedHint').innerHTML = (user ? '' : '<b>You need to <a href="/login?next=/create">log in</a> to schedule.</b> ') +
-    'Surprise Wishes will send it automatically at that time.';
+  $('#schedHint').textContent = 'Surprise Wishes will send it automatically at that time.';
   $('#wishForm').onsubmit = submit;
 }
 
@@ -176,6 +175,7 @@ async function submit(e) {
   try {
     renderSuccess(await api('/api/wishes', { method: 'POST', body }));
   } catch (err) {
+    if (err.status === 401) return location.replace('/login?next=' + encodeURIComponent(location.pathname + location.search));
     $('#err').textContent = err.message;
     btn.disabled = false; btn.textContent = '🎁 Create surprise';
   }
@@ -245,10 +245,9 @@ function renderSuccess(res) {
       <div class="linkbox"><input id="link" readonly value="${esc(res.url)}"><button class="btn ghost sm" id="copyBtn">Copy</button></div>
       <div class="share-row">
         <a class="btn ghost sm" href="${esc(res.url)}" target="_blank">👀 Preview</a>
-        ${user ? '<a class="btn ghost sm" href="/dashboard">My wishes</a>' : ''}
+        <a class="btn ghost sm" href="/dashboard">My wishes</a>
         <a class="btn ghost sm" href="/create?occasion=${occasion}">+ Create another</a>
       </div>
-      ${user ? '' : '<p class="hint"><a href="/login">Create a free account</a> to see when they open it and to schedule messages.</p>'}
     </div>`;
   const copy = async () => {
     try { await navigator.clipboard.writeText(res.url); }
@@ -264,6 +263,8 @@ function renderSuccess(res) {
 
 (async () => {
   [user, config] = await Promise.all([renderHeader(), api('/api/config').catch(() => config)]);
+  // Creating a surprise needs an account: send visitors to log in / sign up, then bring them back here.
+  if (!user) return location.replace('/login?next=' + encodeURIComponent(location.pathname + location.search));
   renderForm();
   showPreview(occasion);
 })();

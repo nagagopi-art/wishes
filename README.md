@@ -97,7 +97,7 @@ Meta charges a small fee per template message, which varies by country and categ
 | POST | `/api/auth/register` · `/api/auth/login` · `/api/auth/logout` | Signed httpOnly cookie session |
 | GET  | `/api/auth/me` | Current user |
 | GET  | `/api/config` | Which channels can send automatically |
-| POST | `/api/wishes` | Create. Body: `occasion, senderName, recipientName, message, recipientEmail, recipientPhone, sendEmail, sendWhatsApp, revealAt?, sendAt?` |
+| POST | `/api/wishes` | Create (login required). Body: `occasion, senderName, recipientName, message, recipientEmail, recipientPhone, sendEmail, sendWhatsApp, sendSms, revealAt?, sendAt?, songLang?, songUrl?, songStart?, songLength?, photo?` |
 | GET  | `/api/wishes/:slug` | Public wish data |
 | POST | `/api/wishes/:slug/open` | Counts an open |
 | GET  | `/api/my/wishes` | Your wishes with message statuses |

@@ -143,7 +143,8 @@ app.get('/api/auth/me', (req, res) => {
 app.get('/api/config', (_req, res) => res.json({ emailEnabled, whatsappEnabled, smsEnabled }));
 
 // ---------- wishes API ----------
-app.post('/api/wishes', rateLimit(30, 60 * 60e3), (req, res) => {
+// An account is required to create and send wishes (opening a received wish never needs one).
+app.post('/api/wishes', auth.requireAuth, rateLimit(30, 60 * 60e3), (req, res) => {
   const b = req.body || {};
   const occasion = OCCASIONS[b.occasion] ? b.occasion : null;
   const sender = clean(b.senderName, 40), recipient = clean(b.recipientName, 40);
@@ -178,7 +179,6 @@ app.post('/api/wishes', rateLimit(30, 60 * 60e3), (req, res) => {
   const wantWa = Boolean(b.sendWhatsApp && phone && whatsappEnabled);
   const wantSms = Boolean(b.sendSms && phone && smsEnabled);
   if (sendAt && !wantEmail && !wantWa && !wantSms) return res.status(400).json({ error: 'To schedule, add their email or mobile number and tick at least one channel.' });
-  if (sendAt && !req.userId) return res.status(401).json({ error: 'Please log in to schedule messages, so you can track and manage them.' });
 
   let slug; do { slug = newSlug(); } while (getWish.get(slug));
   const r = db.prepare(`INSERT INTO wishes (slug, user_id, occasion, sender_name, recipient_name, message, reveal_at, recipient_email, recipient_phone, music, photo)
