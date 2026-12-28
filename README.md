@@ -74,6 +74,12 @@ The site works in Safari on iPhone (an import-map polyfill covers iOS versions b
 
 Meta charges a small fee per template message, which varies by country and category. Check Meta's WhatsApp pricing page.
 
+## Songs and photos
+
+- **Default song per occasion** (synthesized in the browser, public-domain tunes): Birthday = Happy Birthday, New Year = Auld Lang Syne, Valentine's = Für Elise, Anniversary = Canon in D, Festival = festive tune with tabla and tanpura, Special = Ode to Joy.
+- **Language songs** (Telugu, Tamil, English, Hindi, Malayalam, Kannada): the sender picks a language, finds a song on YouTube and pastes its link. It plays through YouTube's official embedded player when the gift opens. Film songs are copyrighted, so the site never hosts audio files itself. If the browser blocks sound or the video can't be embedded, the default song plays and the mini player shows "Tap to play".
+- **Optional photo** of the recipient: resized to 640px JPEG in the browser, stored in the `wishes.photo` column, served at `/api/wishes/:slug/photo`, and shown in a gold frame on the reveal.
+
 ## Pages
 
 | URL | What |

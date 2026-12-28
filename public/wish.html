@@ -16,6 +16,7 @@
 <canvas id="stage"></canvas>
 <a class="corner left icon-btn" href="/" title="Home" aria-label="Home">⌂</a>
 <button class="corner right icon-btn" id="muteBtn" title="Sound" aria-label="Toggle sound">♪</button>
+<div id="ytBox" class="yt-box hidden"><div id="ytPlayer"></div><button id="ytTap" class="yt-tap hidden" type="button">▶ Tap to play the song</button></div>
 
 <div class="overlay" id="before">
   <h1 class="gold-name" id="toName"></h1>
@@ -30,6 +31,7 @@
 <div class="big-count hidden" id="bigCount" aria-live="assertive"></div>
 
 <div class="reveal hidden" id="after">
+  <div class="wish-photo fade-up hidden" id="photoWrap"><img id="photo" alt=""></div>
   <h1 class="occ-title fade-up" id="occTitle"></h1>
   <div class="to fade-up" id="revealTo"></div>
   <div class="msg-card fade-up" id="msgCard"><span id="msgText"></span><span class="caret"></span></div>

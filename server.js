@@ -20,7 +20,7 @@ const DEFAULT_CC = process.env.DEFAULT_COUNTRY_CODE || '91';
 const PUBLIC_BASE = () => (process.env.BASE_URL || `http://localhost:${PORT}`).replace(/\/$/, '');
 
 app.set('trust proxy', 1);
-app.use(express.json({ limit: '20kb' }));
+app.use(express.json({ limit: '600kb' }));   // room for one resized photo
 app.use(auth.sessionMiddleware);
 
 // ---------- helpers ----------
@@ -78,11 +78,31 @@ function shareLinks(wish, url) {
   };
 }
 
+// Accepts youtube.com/watch?v=, youtu.be/, /shorts/, /embed/ and music.youtube.com links (optional t= start time).
+const LANGS = ['telugu', 'tamil', 'english', 'hindi', 'malayalam', 'kannada'];
+function parseYouTube(url) {
+  const s = clean(url, 300);
+  if (!s) return '';
+  let u; try { u = new URL(/^https?:/i.test(s) ? s : 'https://' + s); } catch { return null; }
+  if (!/(^|\.)(youtube\.com|youtu\.be|youtube-nocookie\.com)$/i.test(u.hostname)) return null;
+  const m = u.hostname.endsWith('youtu.be') ? u.pathname.slice(1) : u.searchParams.get('v') || (u.pathname.match(/\/(?:shorts|embed|live|v)\/([^/?#]+)/) || [])[1];
+  if (!m || !/^[\w-]{11}$/.test(m)) return null;
+  const t = u.searchParams.get('t') || u.searchParams.get('start') || '0';
+  const hms = t.match(/^(?:(\d+)h)?(?:(\d+)m)?(?:(\d+)s?)?$/);
+  const start = hms ? (+(hms[1] || 0)) * 3600 + (+(hms[2] || 0)) * 60 + (+(hms[3] || 0)) : 0;
+  return { id: m, start: Math.min(start, 36000) };
+}
+function musicOf(w) {
+  const [kind, id, start, lang] = (w.music || '').split(':');
+  return kind === 'yt' ? { type: 'youtube', id, start: +start || 0, lang: lang || null } : null;
+}
+
 function publicWish(w) {
   return {
     slug: w.slug, occasion: w.occasion, occasionLabel: OCCASIONS[w.occasion]?.label,
     senderName: w.sender_name, recipientName: w.recipient_name, message: w.message,
-    revealAt: w.reveal_at, createdAt: w.created_at,
+    revealAt: w.reveal_at, createdAt: w.created_at, music: musicOf(w),
+    photo: w.photo ? `/api/wishes/${w.slug}/photo` : null,
   };
 }
 
@@ -135,6 +155,13 @@ app.post('/api/wishes', rateLimit(30, 60 * 60e3), (req, res) => {
   if (!sender || !recipient) return res.status(400).json({ error: 'Please enter both your name and their name.' });
   if (email && !isEmail(email)) return res.status(400).json({ error: 'That email address does not look right.' });
   if (phone === null) return res.status(400).json({ error: 'That WhatsApp number does not look right. Include the country code.' });
+  const yt = parseYouTube(b.songUrl);
+  if (yt === null) return res.status(400).json({ error: 'That song link does not look like a YouTube link. Copy it from YouTube’s Share button.' });
+  const lang = LANGS.includes(b.songLang) ? b.songLang : '';
+  const music = yt ? `yt:${yt.id}:${yt.start}:${lang}` : null;
+  const photo = typeof b.photo === 'string' && b.photo ? b.photo : null;
+  if (photo && (!/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/]+=*$/.test(photo) || photo.length > 500_000))
+    return res.status(400).json({ error: 'That photo could not be used. Try a different JPG or PNG.' });
 
   let revealAt, sendAt;
   try {
@@ -150,9 +177,9 @@ app.post('/api/wishes', rateLimit(30, 60 * 60e3), (req, res) => {
   if (sendAt && !req.userId) return res.status(401).json({ error: 'Please log in to schedule messages, so you can track and manage them.' });
 
   let slug; do { slug = newSlug(); } while (getWish.get(slug));
-  const r = db.prepare(`INSERT INTO wishes (slug, user_id, occasion, sender_name, recipient_name, message, reveal_at, recipient_email, recipient_phone)
-                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`)
-    .run(slug, req.userId, occasion, sender, recipient, message, revealAt, email || null, phone || null);
+  const r = db.prepare(`INSERT INTO wishes (slug, user_id, occasion, sender_name, recipient_name, message, reveal_at, recipient_email, recipient_phone, music, photo)
+                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+    .run(slug, req.userId, occasion, sender, recipient, message, revealAt, email || null, phone || null, music, photo);
   const wishId = Number(r.lastInsertRowid);
 
   const when = sendAt || nowIso();
@@ -164,6 +191,14 @@ app.post('/api/wishes', rateLimit(30, 60 * 60e3), (req, res) => {
   const wish = getWish.get(slug);
   const url = `${baseUrl(req)}/w/${slug}`;
   res.status(201).json({ wish: publicWish(wish), url, links: shareLinks(wish, url), messages: msgsForWish.all(wishId), sendAt, emailEnabled, whatsappEnabled, smsEnabled });
+});
+
+app.get('/api/wishes/:slug/photo', (req, res) => {
+  const w = db.prepare('SELECT photo FROM wishes WHERE slug = ?').get(req.params.slug);
+  const m = w?.photo?.match(/^data:(image\/\w+);base64,(.+)$/);
+  if (!m) return res.status(404).end();
+  res.set({ 'Content-Type': m[1], 'Cache-Control': 'public, max-age=86400', 'X-Content-Type-Options': 'nosniff' });
+  res.send(Buffer.from(m[2], 'base64'));
 });
 
 app.get('/api/wishes/:slug', (req, res) => {

@@ -49,6 +49,47 @@ if (wish) {
   celebration = createCelebration(stage, wish.occasion, THEMES[wish.occasion]);
 }
 
+// ---------- optional YouTube song (chosen by the sender) ----------
+// Played through YouTube's official embedded player. If the browser blocks sound, the built-in tune plays
+// and the mini player shows a "tap to play" button.
+const song = wish?.music?.type === 'youtube' ? wish.music : null;
+let yt = null, ytReady = false, ytFailed = false, songOn = false;
+if (song) {
+  window.onYouTubeIframeAPIReady = () => {
+    yt = new YT.Player('ytPlayer', {
+      videoId: song.id, host: 'https://www.youtube-nocookie.com',
+      playerVars: { start: song.start, playsinline: 1, controls: 1, rel: 0, modestbranding: 1 },
+      events: {
+        onReady: () => { ytReady = true; },
+        onError: () => { ytFailed = true; $('#ytBox').classList.add('hidden'); if (songOn) startMusic(wish.occasion); },
+        onStateChange: e => { if (e.data === 1) { $('#ytTap').classList.add('hidden'); stopMusic(); } },
+      },
+    });
+  };
+  const s = document.createElement('script'); s.src = 'https://www.youtube.com/iframe_api'; document.head.appendChild(s);
+}
+function primeSong() {           // called inside the tap, so the browser counts the song as user-started
+  if (!yt || !ytReady || ytFailed) return;
+  try { yt.mute(); yt.playVideo(); setTimeout(() => { if (!songOn) yt.pauseVideo(); }, 400); } catch {}
+}
+function playSong() {
+  songOn = true;
+  if (!song || ytFailed || !yt || !ytReady) return startMusic(wish.occasion);
+  $('#ytBox').classList.remove('hidden');
+  try { yt.seekTo(song.start, true); if (isMuted()) yt.mute(); else yt.unMute(); yt.setVolume(80); yt.playVideo(); } catch {}
+  setTimeout(() => {                                  // blocked? fall back to the tune and offer a tap
+    if (!songOn) return;
+    const st = yt.getPlayerState?.();
+    if (st !== 1 && st !== 3) { $('#ytTap').classList.remove('hidden'); startMusic(wish.occasion); }
+  }, 2500);
+}
+function stopSong() {
+  songOn = false; stopMusic();
+  try { yt?.pauseVideo(); } catch {}
+  $('#ytBox').classList.add('hidden'); $('#ytTap').classList.add('hidden');
+}
+$('#ytTap').onclick = () => { try { yt.unMute(); yt.playVideo(); } catch {} };
+
 let state = 'idle', openStart = 0, countStart = 0, burstFired = false, textShown = false;
 
 stage.onFrame((t, dt) => {
@@ -91,7 +132,7 @@ stage.onFrame((t, dt) => {
     if (!burstFired) {
       burstFired = true;
       confetti.burst(new THREE.Vector3(0, H, 0), THEMES[wish.occasion].confetti);
-      playChime(); startMusic();
+      playChime(); playSong();
       stage.setTheme(wish.occasion, 1.6);
       sparkles.userData.setColor(THEMES[wish.occasion].spark);
       celebration?.start(t);
@@ -168,6 +209,7 @@ let countTimer;
 function openGift() {
   if (state !== 'idle' || $('#openBtn').classList.contains('hidden')) return;
   state = 'counting'; countStart = stage.elapsed;
+  primeSong();
   $('#before').classList.add('hidden');
   const el = $('#bigCount');
   let n = COUNT_FROM;
@@ -191,6 +233,7 @@ let typing;
 function showMessage() {
   $('#after').classList.remove('hidden');
   const parts = ['#occTitle', '#revealTo', '#msgCard'];
+  if (wish.photo) { $('#photo').src = wish.photo; $('#photo').alt = wish.recipientName; $('#photoWrap').classList.remove('hidden'); parts.unshift('#photoWrap'); }
   parts.forEach((s, i) => setTimeout(() => $(s).classList.add('in'), i * 350));
   const text = wish.message, out = $('#msgText'); out.textContent = '';
   let i = 0;
@@ -210,7 +253,7 @@ $('#replayBtn').onclick = () => {
   $('#bigCount').classList.add('hidden'); gift.position.x = 0;
   document.querySelectorAll('#after .fade-up').forEach(el => el.classList.remove('in'));
   $('#after').classList.add('hidden');
-  confetti.clear(); celebration?.stop();
+  confetti.clear(); celebration?.stop(); stopSong();
   stage.setTheme('gift', 0.8); sparkles.userData.setColor(THEMES.gift.spark);
   gift.visible = true; body.scale.setScalar(1);
   lid.position.set(0, H, 0); lid.rotation.set(0, 0, 0); lidMats.forEach(m => (m.opacity = 1));
@@ -225,6 +268,8 @@ $('#replayBtn').onclick = () => {
 $('#muteBtn').onclick = () => {
   setMuted(!isMuted());
   $('#muteBtn').textContent = isMuted() ? '🔇' : '♪';
-  if (!isMuted() && state !== 'idle') { startMusic(); startFizz(); }
+  if (yt && ytReady && !ytFailed) { try { isMuted() ? yt.mute() : yt.unMute(); } catch {} }
+  const ytPlaying = yt?.getPlayerState?.() === 1;
+  if (!isMuted() && state !== 'idle') { if (!ytPlaying) startMusic(wish.occasion); startFizz(); }
 };
-window.addEventListener('pagehide', stopMusic);
+window.addEventListener('pagehide', stopSong);

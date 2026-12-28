@@ -5,6 +5,10 @@ const params = new URLSearchParams(location.search);
 let occasion = OCCASIONS[params.get('occasion')] ? params.get('occasion') : 'birthday';
 let user = null, config = { emailEnabled: false, whatsappEnabled: false, smsEnabled: false };
 let mode = 'now';
+const SONG_LANGS = [['tune', 'Default song'], ['telugu', 'Telugu'], ['tamil', 'Tamil'], ['english', 'English'], ['hindi', 'Hindi'], ['malayalam', 'Malayalam'], ['kannada', 'Kannada']];
+const BUILTIN_SONG = { birthday: 'Happy Birthday', newyear: 'Auld Lang Syne', valentine: 'Für Elise', anniversary: 'Canon in D', festival: 'a festive tune with tabla', special: 'Ode to Joy' };
+const SONG_QUERY = { birthday: 'birthday song', newyear: 'new year song', valentine: 'love song', anniversary: 'anniversary wedding song', festival: 'festival celebration song', special: 'celebration song' };
+let songLang = 'tune', photoData = null;
 
 // ---------- live 3D preview ----------
 const stage = createStage($('#preview'), { theme: occasion, camPos: [0, 0.35, 4.6], target: [0, 0.15, 0] });
@@ -40,9 +44,30 @@ function renderForm() {
     </div>
     <div class="field"><label for="message">Your message</label>
       <textarea id="message" maxlength="600">${esc(OCCASIONS[occasion].defaultMessage)}</textarea></div>
+    <div class="field"><label>Their photo (optional)</label>
+      <div class="photo-pick">
+        <label class="photo-drop" id="photoDrop" for="photoInput"><img id="photoImg" alt="" class="hidden"><span id="photoPh">📷<br>Add photo</span></label>
+        <input id="photoInput" type="file" accept="image/*" class="hidden">
+        <div><div class="hint">Shown in a gold frame when the gift opens. It's resized on your device before upload.</div>
+          <button type="button" class="btn ghost sm hidden" id="photoRemove" style="margin-top:8px">Remove photo</button></div>
+      </div></div>
     <div class="field"><label for="revealAt">Keep the gift locked until (optional)</label>
       <input type="datetime-local" id="revealAt" min="${minDt}">
       <div class="hint">If they open the link early, they'll see the gift with a live countdown, like midnight on New Year.</div></div>
+
+    <fieldset>
+      <legend>Song 🎵</legend>
+      <div class="chips" id="langChips">
+        ${SONG_LANGS.map(([k, l]) => `<button type="button" class="chip ${k === songLang ? 'on' : ''}" data-l="${k}">${l}</button>`).join('')}
+      </div>
+      <div id="songBuiltin" class="hint" style="margin-top:10px"></div>
+      <div id="songYt" class="hidden" style="margin-top:12px">
+        <a class="btn ghost sm" id="ytSearch" target="_blank" rel="noopener" href="#">🔍 Find songs on YouTube</a>
+        <div class="field" style="margin-top:12px"><label for="songUrl">Paste the YouTube song link</label>
+          <input id="songUrl" type="url" inputmode="url" placeholder="https://youtu.be/…" autocomplete="off">
+          <div class="hint">On YouTube tap <b>Share → Copy link</b>, then paste it here. Tip: use <b>Share → Start at</b> to begin at the chorus.</div></div>
+      </div>
+    </fieldset>
 
     <fieldset>
       <legend>Deliver it</legend>
@@ -72,6 +97,21 @@ function renderForm() {
     <button class="btn gold block" id="submitBtn" type="submit">🎁 Create surprise</button>
   </form>`;
 
+  $('#photoInput').onchange = async e => {
+    const f = e.target.files[0]; e.target.value = '';
+    if (!f) return;
+    try { photoData = await resizePhoto(f); showPhoto(); }
+    catch { toast('Could not read that photo. Try a JPG or PNG.'); }
+  };
+  $('#photoRemove').onclick = () => { photoData = null; showPhoto(); };
+  showPhoto();
+  $('#langChips').onclick = e => {
+    const b = e.target.closest('.chip'); if (!b) return;
+    songLang = b.dataset.l;
+    document.querySelectorAll('#langChips .chip').forEach(c => c.classList.toggle('on', c === b));
+    updateSong();
+  };
+  updateSong();
   $('#chips').onclick = e => {
     const b = e.target.closest('.chip'); if (!b) return;
     const prevDefault = OCCASIONS[occasion].defaultMessage;
@@ -79,7 +119,7 @@ function renderForm() {
     document.querySelectorAll('.chip').forEach(c => c.classList.toggle('on', c === b));
     const msg = $('#message'); if (!msg.value.trim() || msg.value === prevDefault) msg.value = OCCASIONS[occasion].defaultMessage;
     history.replaceState(null, '', `?occasion=${occasion}`);
-    showPreview(occasion);
+    showPreview(occasion); updateSong();
   };
   document.querySelectorAll('.seg button').forEach(b => b.onclick = () => {
     mode = b.dataset.m;
@@ -100,7 +140,9 @@ async function submit(e) {
     recipientPhone: v('recipientPhone'), recipientEmail: v('recipientEmail'),
     sendWhatsApp: $('#sendWhatsApp').checked, sendEmail: $('#sendEmail').checked, sendSms: $('#sendSms').checked,
     revealAt: iso('revealAt'),
+    songLang: songLang === 'tune' ? '' : songLang, songUrl: songLang === 'tune' ? '' : v('songUrl'), photo: photoData,
   };
+  if (body.songLang && !body.songUrl) return ($('#err').textContent = 'Paste a YouTube song link, or choose "Default song".');
   if (mode === 'schedule') {
     if (!v('sendAt')) return ($('#err').textContent = 'Pick the date and time to send.');
     body.sendAt = iso('sendAt');
@@ -113,6 +155,35 @@ async function submit(e) {
   } catch (err) {
     $('#err').textContent = err.message;
     btn.disabled = false; btn.textContent = '🎁 Create surprise';
+  }
+}
+
+// Square-crop and shrink the photo in the browser (keeps uploads ~50-120 KB, works with iPhone HEIC->JPEG picks)
+async function resizePhoto(file) {
+  const url = URL.createObjectURL(file);
+  try {
+    const img = await new Promise((ok, bad) => { const i = new Image(); i.onload = () => ok(i); i.onerror = bad; i.src = url; });
+    const S = 640, side = Math.min(img.naturalWidth, img.naturalHeight);
+    const c = document.createElement('canvas'); c.width = c.height = Math.min(S, side);
+    c.getContext('2d').drawImage(img, (img.naturalWidth - side) / 2, (img.naturalHeight - side) / 3, side, side, 0, 0, c.width, c.height);
+    return c.toDataURL('image/jpeg', 0.85);
+  } finally { URL.revokeObjectURL(url); }
+}
+function showPhoto() {
+  $('#photoImg').classList.toggle('hidden', !photoData); $('#photoPh').classList.toggle('hidden', !!photoData);
+  $('#photoRemove').classList.toggle('hidden', !photoData);
+  if (photoData) $('#photoImg').src = photoData;
+}
+
+function updateSong() {
+  const yt = songLang !== 'tune';
+  $('#songYt').classList.toggle('hidden', !yt);
+  $('#songBuiltin').classList.toggle('hidden', yt);
+  $('#songBuiltin').innerHTML = `Default ${OCCASIONS[occasion].label} song: <b>${BUILTIN_SONG[occasion]}</b>, plays when the gift opens. Or pick a language to use a real song from YouTube.`;
+  if (yt) {
+    const name = SONG_LANGS.find(([k]) => k === songLang)[1];
+    $('#ytSearch').textContent = `🔍 Find ${name} ${OCCASIONS[occasion].label} songs on YouTube`;
+    $('#ytSearch').href = 'https://www.youtube.com/results?search_query=' + encodeURIComponent(`${name} ${SONG_QUERY[occasion]}`);
   }
 }
 
