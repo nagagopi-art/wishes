@@ -10,6 +10,7 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 import { FontLoader } from 'three/addons/loaders/FontLoader.js';
 import { TextGeometry } from 'three/addons/geometries/TextGeometry.js';
 import { Reflector } from 'three/addons/objects/Reflector.js';
+import { BG_GLSL, bgParams } from './bg-shader.js';
 
 export const THEMES = {
   gift:        { glow: '#7a0c26', edge: '#120207', rim: '#ff7a9a', spark: '#ffc9a0', confetti: ['#ffd36b', '#ff4d6d', '#ffffff', '#f7a1c4'] },
@@ -56,16 +57,27 @@ const FadeReflectorShader = {
 // ---------- stage ----------
 export function createStage(canvas, opts = {}) {
   const isPhone = matchMedia('(pointer: coarse)').matches;
-  const o = { theme: 'gift', bloom: true, maxPixelRatio: isPhone ? 1.5 : 2, fov: 35, camPos: [0, 0, 5], target: [0, 0, 0], reflector: false, ...opts };
+  const o = { theme: 'gift', bloom: true, fov: 35, camPos: [0, 0, 5], target: [0, 0, 0], reflector: false, ...opts };
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, o.maxPixelRatio));
+  // Up to 4K: render at the screen's full native sharpness, capped at 3840x2160 worth of pixels. A frame-rate
+  // watcher steps the sharpness down on devices that can't keep it smooth, and back up when there's headroom.
+  const MAX_PIXELS = 3840 * 2160, NATIVE = Math.min(window.devicePixelRatio || 1, 3);
+  let quality = NATIVE;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 0.95;
 
   const scene = new THREE.Scene();
-  const bgCanvas = document.createElement('canvas'); bgCanvas.width = bgCanvas.height = 512;
-  const bgTex = new THREE.CanvasTexture(bgCanvas); bgTex.colorSpace = THREE.SRGBColorSpace;
-  scene.background = bgTex;
+  // Cinematic animated background (per-occasion look from bg-shader.js), drawn first as a full-screen quad
+  const bgU = { uTime: { value: 0 }, uAspect: { value: 1 } };
+  for (const [k, v] of Object.entries(bgParams(o.theme, o.theme, 1))) bgU[k] = { value: v };
+  const bgMesh = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({
+    uniforms: bgU, depthTest: false, depthWrite: false,
+    vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.9999, 1.0); }',
+    fragmentShader: `varying vec2 vUv;${BG_GLSL}
+      void main(){ gl_FragColor = vec4(cinematic((vUv - 0.5) * vec2(uAspect, 1.0) * 2.0), 1.0); }`,
+  }));
+  bgMesh.frustumCulled = false; bgMesh.renderOrder = -1000;
+  scene.add(bgMesh);
 
   const pmrem = new THREE.PMREMGenerator(renderer);
   scene.environment = pmrem.fromScene(new RoomEnvironment(renderer), 0.04).texture;
@@ -83,7 +95,7 @@ export function createStage(canvas, opts = {}) {
   if (o.reflector) {
     const mirror = new Reflector(new THREE.CircleGeometry(4, 64), {
       shader: FadeReflectorShader, color: 0x999999,
-      textureWidth: Math.min(isPhone ? 512 : 1024, innerWidth), textureHeight: Math.min(isPhone ? 512 : 1024, innerHeight),
+      textureWidth: Math.min(2048, Math.round(innerWidth * NATIVE * 0.5)), textureHeight: Math.min(2048, Math.round(innerHeight * NATIVE * 0.5)),
     });
     mirror.material.transparent = true;
     mirror.rotation.x = -Math.PI / 2;
@@ -98,28 +110,43 @@ export function createStage(canvas, opts = {}) {
     composer.addPass(new OutputPass());
   }
 
-  // Background radial gradient, cross-fading between themes
-  const bg = { from: THEMES[o.theme], to: THEMES[o.theme], mix: 1, dur: 1 };
+  // Background theme cross-fade (blends the shader parameters and the rim light colour)
+  const bg = { from: o.theme, to: o.theme, mix: 1, dur: 1, fromRim: THEMES[o.theme].rim };
   const ca = new THREE.Color(), cb = new THREE.Color();
   function lerpHex(a, b, m) { ca.set(a); cb.set(b); return '#' + ca.lerp(cb, m).getHexString(); }
+  let blendFrom = null;   // snapshot when a fade starts mid-way
   function paintBg() {
-    const g = bgCanvas.getContext('2d'), m = bg.mix;
-    const grd = g.createRadialGradient(256, 230, 0, 256, 256, 380);
-    grd.addColorStop(0, lerpHex(bg.from.glow, bg.to.glow, m));
-    grd.addColorStop(1, lerpHex(bg.from.edge, bg.to.edge, m));
-    g.fillStyle = grd; g.fillRect(0, 0, 512, 512);
-    bgTex.needsUpdate = true;
-    rim.color.set(lerpHex(bg.from.rim, bg.to.rim, m));
+    const m = bg.mix, e = m * m * (3 - 2 * m), p = bgParams(bg.to, bg.to, 1);
+    if (blendFrom) for (const k in p) {
+      const a = blendFrom[k], b = p[k];
+      p[k] = Array.isArray(b) ? b.map((v, i) => a[i] + (v - a[i]) * e) : a + (b - a) * e;
+    }
+    for (const k in p) bgU[k].value = p[k];
+    rim.color.set(lerpHex(bg.fromRim, (THEMES[bg.to] || THEMES.gift).rim, e));
   }
   paintBg();
 
   const updaters = new Set(), resizers = new Set();
   let raf = 0, last = 0, elapsed = 0, onScreen = true;
 
+  // adaptive resolution
+  const perf = { frames: 0, time: 0, lastDrop: -99 };
+  function watchFps(rawDt) {
+    if (rawDt > 0.25) return;                                // tab was in the background; ignore
+    perf.frames++; perf.time += rawDt;
+    if (perf.time < 2) return;
+    const fps = perf.frames / perf.time; perf.frames = 0; perf.time = 0;
+    if (fps < 42 && quality > 1) { quality = Math.max(1, quality - 0.25); perf.lastDrop = elapsed; resize(); }
+    else if (fps > 57 && quality < NATIVE && elapsed - perf.lastDrop > 12) { quality = Math.min(NATIVE, quality + 0.25); resize(); }
+  }
+
   function frame(now) {
     raf = requestAnimationFrame(frame);
-    const dt = last ? Math.min(0.05, (now - last) / 1000) : 0.016; last = now; elapsed += dt;
+    const rawDt = last ? (now - last) / 1000 : 0;
+    if (last) watchFps(rawDt);
+    const dt = last ? Math.min(0.05, rawDt) : 0.016; last = now; elapsed += dt;
     if (bg.mix < 1) { bg.mix = Math.min(1, bg.mix + dt / bg.dur); paintBg(); }
+    bgU.uTime.value = elapsed + 20;
     for (const fn of updaters) fn(elapsed, dt);
     camera.lookAt(target);
     composer ? composer.render(dt) : renderer.render(scene, camera);
@@ -130,8 +157,10 @@ export function createStage(canvas, opts = {}) {
   function resize() {
     const w = canvas.clientWidth, h = canvas.clientHeight;
     if (!w || !h) return;
+    const ratio = Math.max(0.75, Math.min(quality, Math.sqrt(MAX_PIXELS / (w * h))));
+    renderer.setPixelRatio(ratio); composer?.setPixelRatio(ratio);
     renderer.setSize(w, h, false); composer?.setSize(w, h);
-    camera.aspect = w / h; camera.updateProjectionMatrix();
+    camera.aspect = w / h; camera.updateProjectionMatrix(); bgU.uAspect.value = w / h;
     resizers.forEach(fn => fn(w, h));
   }
   new ResizeObserver(resize).observe(canvas);
@@ -145,8 +174,9 @@ export function createStage(canvas, opts = {}) {
     onFrame(fn) { updaters.add(fn); return () => updaters.delete(fn); },
     onResize(fn) { resizers.add(fn); resize(); return () => resizers.delete(fn); },
     setTheme(name, dur = 1.2) {
-      bg.from = { glow: lerpHex(bg.from.glow, bg.to.glow, bg.mix), edge: lerpHex(bg.from.edge, bg.to.edge, bg.mix), rim: lerpHex(bg.from.rim, bg.to.rim, bg.mix) };
-      bg.to = THEMES[name] || THEMES.gift; bg.mix = 0; bg.dur = dur;
+      // start the new fade from exactly what is on screen now
+      blendFrom = Object.fromEntries(Object.entries(bgU).filter(([k]) => k !== 'uTime' && k !== 'uAspect').map(([k, u]) => [k, Array.isArray(u.value) ? [...u.value] : u.value]));
+      bg.fromRim = '#' + rim.color.getHexString(); bg.from = bg.to; bg.to = name; bg.mix = 0; bg.dur = dur;
     },
     addContactShadow(size = 2.6, opacity = 0.8) {
       const m = new THREE.Mesh(new THREE.PlaneGeometry(size, size),

@@ -128,6 +128,20 @@ legend { padding: 0 6px; font-weight: 700; font-size: 14px; color: var(--gold); 
 
 /* dashboard */
 .wish-list { display: grid; gap: 14px; }
+/* cinematic full-page background (dashboard): glass cards so the theme shows through */
+.cine-bg { position: fixed; inset: 0; width: 100%; height: 100%; z-index: -1; display: block; }
+body.cine { background: #000; }
+body.cine .wish-item, body.cine .empty { background: #0d0410a6; backdrop-filter: blur(14px) saturate(1.2); -webkit-backdrop-filter: blur(14px) saturate(1.2); border-color: #ffffff22; box-shadow: 0 10px 40px #0006; }
+body.cine .empty { border: 1px solid #ffffff22; border-radius: 18px; }
+body.cine .hero h1, body.cine .hero p { text-shadow: 0 2px 18px #000c; }
+.pw-wrap { position: relative; }
+.pw-wrap input { padding-right: 48px; }
+.pw-toggle { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); width: 40px; height: 40px; border: 0; border-radius: 10px;
+  background: transparent; color: var(--muted); display: grid; place-items: center; cursor: pointer; }
+.pw-toggle:hover, .pw-toggle[aria-pressed="true"] { color: var(--gold); }
+.theme-chip { display: inline-block; margin-top: 18px; padding: 4px 12px; border-radius: 999px; font-size: 12px; font-weight: 700; letter-spacing: .3px;
+  background: #ffffff14; border: 1px solid #ffffff2a; color: #ffe2a8; backdrop-filter: blur(8px); }
+.theme-chip:empty { display: none; }
 .wish-item { display: grid; grid-template-columns: 1fr auto; gap: 12px; align-items: center; background: linear-gradient(170deg, #2a0c19, #1a060e); border: 1px solid var(--line); border-radius: 18px; padding: 16px 18px; }
 @media (max-width: 640px) { .wish-item { grid-template-columns: 1fr; } }
 .wish-item h3 { margin: 0; font-size: 22px; }

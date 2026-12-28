@@ -1,4 +1,9 @@
 import { renderHeader, api, $, esc, toast, OCCASIONS } from './common.js';
+import { mountCinematicBg, nextRotatingTheme } from './bg-shader.js';
+
+// A different cinematic theme every time the dashboard opens
+const bg = mountCinematicBg(nextRotatingTheme('dashTheme'));
+if (bg) { document.body.classList.add('cine'); $('#themeName').textContent = `✨ Today's theme: ${bg.theme.name}`; }
 
 const fmt = iso => (iso ? new Date(iso).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) : '');
 const STATUS = { pending: 'Scheduled', sent: 'Sent', manual: 'Due now: tap to send', failed: 'Failed' };
