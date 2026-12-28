@@ -11,7 +11,7 @@ The recipient opens a link and sees a glossy 3D gift box with their name in gold
 | Frontend  | Plain HTML/CSS/JS modules + **Three.js** (PBR materials, studio reflections, bloom, mirror floor). No build step. |
 | Backend   | **Node.js + Express** |
 | Database  | **SQLite** through Node's built-in `node:sqlite` (no native compile). File: `data/wishes.db` |
-| Email     | Gmail SMTP through **Nodemailer** |
+| Email     | **Brevo** HTTP API (or Gmail SMTP through Nodemailer) |
 | WhatsApp  | **WhatsApp Business Cloud API** for automatic sends, `wa.me` links otherwise |
 
 ## Run locally
@@ -28,29 +28,31 @@ npm start                # http://localhost:3000
 
 ## How sending works
 
-| | Send now | Scheduled |
-|---|---|---|
-| **Email**, Gmail configured | Sent automatically by the server | Sent automatically at the chosen time |
-| **Email**, not configured | "Send with Gmail" button opens a pre-filled Gmail compose window | Shows as **Due now** in *My wishes* with a one-tap send button |
-| **WhatsApp**, Cloud API configured | Sent automatically (template message) | Sent automatically at the chosen time |
-| **WhatsApp**, not configured | "Send on WhatsApp" button opens WhatsApp with the message ready | Shows as **Due now** in *My wishes* with a one-tap send button |
+Wishes are delivered **from the site's own accounts**: the site's WhatsApp Business number and the site's email address. They never come from the personal WhatsApp or Gmail of the person creating the wish. The email's display name reads "Vicky via Surprise Wishes" so the recipient knows who it's from.
 
-Scheduling needs an account, so senders can see, cancel and track their messages. A background worker checks the queue every 15 seconds and retries failed sends up to 3 times.
+- **Send now**: queued and sent within seconds.
+- **Schedule**: sent automatically at the chosen time. You need to log in to schedule, so you can see and cancel messages. A worker checks every 15 seconds and retries failures up to 3 times.
+- A channel that isn't configured shows as "coming soon" on the create page. The creator can still copy the link, or optionally share it from their own apps.
 
-"Keep the gift locked until" is separate from the send time. You can send the link early and the recipient sees a countdown, for example to midnight on New Year's Eve.
+"Keep the gift locked until" is separate from the send time. You can send early and the recipient sees a countdown.
 
-### Turn on automatic Gmail
-1. Turn on 2-Step Verification for the Google account.
-2. Create an App Password at https://myaccount.google.com/apppasswords.
-3. Set `GMAIL_USER` and `GMAIL_APP_PASSWORD` in `.env`.
+### Site email (Brevo, recommended, free 300/day)
+Render's free tier blocks SMTP, so email goes through Brevo's HTTP API.
+1. Sign up at https://www.brevo.com.
+2. Go to **Senders, Domains & Dedicated IPs → Senders**, then add and verify the address emails come from (e.g. a new Gmail like `surprisewishes.app@gmail.com`). For better inbox delivery later, verify your own domain.
+3. Go to **SMTP & API → API Keys** and generate a key.
+4. Set `BREVO_API_KEY`, `MAIL_FROM_EMAIL` (and optionally `MAIL_FROM_NAME`).
 
-Gmail allows about 500 emails a day from a personal account. For higher volume, use a transactional provider such as SES, Postmark or Resend (swap the transport in `lib/mailer.js`).
+Alternative on hosts that allow SMTP: set `GMAIL_USER` and `GMAIL_APP_PASSWORD` (Google App Password).
 
-### Turn on automatic WhatsApp
-WhatsApp only allows automatic business messages through the official Cloud API, using a pre-approved template.
-1. Create a Meta developer app with WhatsApp and get a **permanent token** and **phone number ID**.
-2. In WhatsApp Manager, create a template with 3 body variables: `{{1}}` recipient name, `{{2}}` sender name, `{{3}}` link.
-3. Set `WHATSAPP_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID` and `WHATSAPP_TEMPLATE` in `.env`.
+### Site WhatsApp number (Meta WhatsApp Business Cloud API)
+1. At https://developers.facebook.com create an app, then add **WhatsApp**. Meta gives you a free test number that can message up to 5 verified numbers, which is enough for testing.
+2. For real use, add your own phone number (one that isn't already on the WhatsApp app) and create a **System User permanent token** in Business Settings.
+3. In WhatsApp Manager, create a message template with 3 body variables and wait for approval:
+   `Hi {{1}}! {{2}} has left a surprise gift for you 🎁 Open it here: {{3}}`
+4. Set `WHATSAPP_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_TEMPLATE` (and `WHATSAPP_TEMPLATE_LANG`, default `en`).
+
+Meta charges a small fee per template message, which varies by country and category. Check Meta's WhatsApp pricing page.
 
 ## Pages
 

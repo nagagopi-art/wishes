@@ -8,7 +8,7 @@ const express = require('express');
 
 const db = require('./lib/db');
 const { OCCASIONS } = require('./lib/occasions');
-const { sendWishEmail, emailEnabled } = require('./lib/mailer');
+const { sendWishEmail, emailEnabled, emailProvider } = require('./lib/mailer');
 const { sendWhatsApp, whatsappEnabled, whatsappText } = require('./lib/whatsapp');
 const auth = require('./lib/auth');
 
@@ -137,8 +137,9 @@ app.post('/api/wishes', rateLimit(30, 60 * 60e3), (req, res) => {
     sendAt = futureDate(b.sendAt, 'Send time');
   } catch (e) { return res.status(400).json({ error: e.message }); }
 
-  const wantEmail = Boolean(b.sendEmail && email), wantWa = Boolean(b.sendWhatsApp && phone);
-  if (sendAt && !wantEmail && !wantWa) return res.status(400).json({ error: 'To schedule, add an email or WhatsApp number and tick at least one channel.' });
+  // Messages are always sent from the site's own WhatsApp number / email address.
+  const wantEmail = Boolean(b.sendEmail && email && emailEnabled), wantWa = Boolean(b.sendWhatsApp && phone && whatsappEnabled);
+  if (sendAt && !wantEmail && !wantWa) return res.status(400).json({ error: 'To schedule, add their email or WhatsApp number and tick at least one channel.' });
   if (sendAt && !req.userId) return res.status(401).json({ error: 'Please log in to schedule messages, so you can track and manage them.' });
 
   let slug; do { slug = newSlug(); } while (getWish.get(slug));
@@ -147,11 +148,9 @@ app.post('/api/wishes', rateLimit(30, 60 * 60e3), (req, res) => {
     .run(slug, req.userId, occasion, sender, recipient, message, revealAt, email || null, phone || null);
   const wishId = Number(r.lastInsertRowid);
 
-  // Queue messages. Scheduled ones are always queued; "send now" ones only when the channel can send automatically
-  // (otherwise the sender just taps the WhatsApp / Gmail buttons in the response).
   const when = sendAt || nowIso();
-  if (wantEmail && (sendAt || emailEnabled)) queueMsg.run(wishId, 'email', email, when);
-  if (wantWa && (sendAt || whatsappEnabled)) queueMsg.run(wishId, 'whatsapp', phone, when);
+  if (wantEmail) queueMsg.run(wishId, 'email', email, when);
+  if (wantWa) queueMsg.run(wishId, 'whatsapp', phone, when);
   setImmediate(processQueue);
 
   const wish = getWish.get(slug);
@@ -265,6 +264,6 @@ app.get('/preview/:occasion', (req, res) => {
 
 app.listen(PORT, () => {
   console.log(`Surprise Wishes running at http://localhost:${PORT}`);
-  console.log(`[email]    ${emailEnabled ? 'automatic via Gmail SMTP' : 'not configured: manual Gmail compose links'}`);
-  console.log(`[whatsapp] ${whatsappEnabled ? 'automatic via WhatsApp Cloud API' : 'not configured: manual wa.me links (scheduled ones show as due in dashboard)'}`);
+  console.log(`[email]    ${emailEnabled ? `sending from the site via ${emailProvider}` : 'not configured (set BREVO_API_KEY + MAIL_FROM_EMAIL)'}`);
+  console.log(`[whatsapp] ${whatsappEnabled ? 'sending from the site via WhatsApp Cloud API' : 'not configured (set WHATSAPP_TOKEN, WHATSAPP_PHONE_NUMBER_ID, WHATSAPP_TEMPLATE)'}`);
 });

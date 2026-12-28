@@ -51,12 +51,13 @@ function renderForm() {
         <div class="field"><label for="recipientEmail">Their Gmail / email</label><input id="recipientEmail" type="email" placeholder="name@gmail.com"></div>
       </div>
       <div class="field" style="display:flex;gap:18px;flex-wrap:wrap">
-        <label class="check"><input type="checkbox" id="sendWhatsApp" checked> Send on WhatsApp</label>
-        <label class="check"><input type="checkbox" id="sendEmail" checked> Send by email</label>
+        ${channelBox('sendWhatsApp', 'WhatsApp', config.whatsappEnabled)}
+        ${channelBox('sendEmail', 'email', config.emailEnabled)}
       </div>
+      <div class="hint" style="margin:-6px 0 12px">Messages are sent from the Surprise Wishes account, not your personal WhatsApp or email.</div>
       <div class="seg" role="tablist">
         <button type="button" data-m="now" class="on">Send now</button>
-        <button type="button" data-m="schedule">Schedule</button>
+        <button type="button" data-m="schedule" ${anyAuto() ? '' : 'disabled title="Automatic sending is not set up yet"'}>Schedule</button>
       </div>
       <div id="scheduleBox" class="field hidden">
         <label for="sendAt">Send the message on</label>
@@ -84,11 +85,8 @@ function renderForm() {
     document.querySelectorAll('.seg button').forEach(x => x.classList.toggle('on', x === b));
     $('#scheduleBox').classList.toggle('hidden', mode !== 'schedule');
   });
-  const auto = [config.whatsappEnabled && 'WhatsApp', config.emailEnabled && 'email'].filter(Boolean);
   $('#schedHint').innerHTML = (user ? '' : '<b>You need to <a href="/login?next=/create">log in</a> to schedule.</b> ') +
-    (auto.length === 2 ? 'Both WhatsApp and email will be sent automatically at that time.'
-      : auto.length === 1 ? `${auto[0]} will be sent automatically. The other one will show as "due" in My wishes with a one-tap send button.`
-      : 'At that time, your messages show as "due" in My wishes with a one-tap send button.');
+    'Surprise Wishes will send it automatically at that time.';
   $('#wishForm').onsubmit = submit;
 }
 
@@ -117,31 +115,36 @@ async function submit(e) {
   }
 }
 
+function channelBox(id, name, enabled) {
+  return enabled
+    ? `<label class="check"><input type="checkbox" id="${id}" checked> Send on ${name}</label>`
+    : `<label class="check" style="opacity:.5" title="Not set up on this site yet"><input type="checkbox" id="${id}" disabled> Send on ${name} <small>(coming soon)</small></label>`;
+}
+const anyAuto = () => config.emailEnabled || config.whatsappEnabled;
+
 const fmt = iso => new Date(iso).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 
 function renderSuccess(res) {
   const queued = res.messages || [];
-  const has = ch => queued.find(m => m.channel === ch);
   const lines = queued.map(m => {
     const name = m.channel === 'email' ? '✉️ Email' : '💬 WhatsApp';
-    const auto = m.channel === 'email' ? res.emailEnabled : res.whatsappEnabled;
     return res.sendAt
-      ? `<li>${name} to <b>${esc(m.to_address)}</b> scheduled for <b>${fmt(m.send_at)}</b>${auto ? ' (sent automatically)' : ' (you’ll get a one-tap send in My wishes)'}</li>`
-      : `<li>${name} to <b>${esc(m.to_address)}</b> is being sent automatically.</li>`;
+      ? `<li>${name} to <b>${esc(m.to_address)}</b> will be sent by Surprise Wishes on <b>${fmt(m.send_at)}</b></li>`
+      : `<li>${name} to <b>${esc(m.to_address)}</b> is being sent by Surprise Wishes</li>`;
   }).join('');
-  // One-tap buttons for "send now" channels the server isn't sending by itself
-  const manualWa = !res.sendAt && !has('whatsapp');
-  const manualGm = !res.sendAt && !has('email');
   $('#formPanel').innerHTML = `
     <div class="success">
       <div class="big">🎉</div>
       <h2>Your surprise is ready!</h2>
-      <p class="sub">${res.sendAt ? 'Everything is scheduled.' : `Send it to ${esc(res.wish.recipientName)} now.`}</p>
+      <p class="sub">${lines ? (res.sendAt ? 'Everything is scheduled.' : 'We’re delivering it now.') : 'Copy the link below to share it.'}</p>
       ${lines ? `<ul class="sched-list">${lines}</ul>` : ''}
-      <div class="share-row">
-        ${manualWa ? `<a class="btn wa" target="_blank" rel="noopener" href="${esc(res.links.whatsapp)}">💬 Send on WhatsApp</a>` : ''}
-        ${manualGm ? `<a class="btn gm" target="_blank" rel="noopener" href="${esc(res.links.gmail)}">✉️ Send with Gmail</a>` : ''}
-      </div>
+      <details class="self-share">
+        <summary>Or share it yourself from your own WhatsApp / Gmail</summary>
+        <div class="share-row">
+          <a class="btn wa sm" target="_blank" rel="noopener" href="${esc(res.links.whatsapp)}">💬 My WhatsApp</a>
+          <a class="btn gm sm" target="_blank" rel="noopener" href="${esc(res.links.gmail)}">✉️ My Gmail</a>
+        </div>
+      </details>
       <div class="linkbox"><input id="link" readonly value="${esc(res.url)}"><button class="btn ghost sm" id="copyBtn">Copy</button></div>
       <div class="share-row">
         <a class="btn ghost sm" href="${esc(res.url)}" target="_blank">👀 Preview</a>
