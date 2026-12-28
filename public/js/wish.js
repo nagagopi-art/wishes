@@ -1,6 +1,6 @@
 import { api, $, OCCASIONS } from './common.js';
 import { createStage, buildGiftBox, buildOccasionObject, makeSparkles, Confetti, makeFlash, THEMES, THREE } from './scenes.js';
-import { playChime, playTick, startMusic, stopMusic, startFizz, setMuted, isMuted } from './audio.js';
+import { playChime, startMusic, stopMusic, startFizz, setMuted, isMuted, startSuspense, stopSuspense } from './audio.js';
 import { createCelebration } from './celebrate.js';
 
 const ease = {
@@ -50,8 +50,8 @@ if (wish) {
 }
 
 // ---------- optional YouTube song (chosen by the sender) ----------
-// Played through YouTube's official embedded player. If the browser blocks sound, the built-in tune plays
-// and the mini player shows a "tap to play" button.
+// Audio only: YouTube's player is kept invisible behind the scene. If the browser blocks sound, the default
+// song plays and a small "Tap to play song" button appears.
 const song = wish?.music?.type === 'youtube' ? wish.music : null;
 let yt = null, ytReady = false, ytFailed = false, songOn = false;
 if (song) {
@@ -61,22 +61,26 @@ if (song) {
       playerVars: { start: song.start, end: song.start + song.length + 1, playsinline: 1, controls: 1, rel: 0, modestbranding: 1 },
       events: {
         onReady: () => { ytReady = true; },
-        onError: () => { ytFailed = true; $('#ytBox').classList.add('hidden'); if (songOn) startMusic(wish.occasion); },
-        onStateChange: e => { if (e.data === 1) { $('#ytTap').classList.add('hidden'); stopMusic(); watchClip(); } },
+        onError: () => { ytFailed = true; $('#ytTap').classList.add('hidden'); if (songOn) startMusic(wish.occasion); },
+        onStateChange: e => { if (e.data === 1 && songOn) { $('#ytTap').classList.add('hidden'); stopMusic(); watchClip(); } },
       },
     });
   };
   const s = document.createElement('script'); s.src = 'https://www.youtube.com/iframe_api'; document.head.appendChild(s);
 }
-function primeSong() {           // called inside the tap, so the browser counts the song as user-started
+// Started silently inside the "open" tap (so the browser counts it as user-started) and kept running under the
+// suspense countdown; at the burst it jumps to the chosen clip and the volume comes up. iPhones ignore volume
+// changes from pages, so there it is muted instead.
+const IS_IOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+function primeSong() {
   if (!yt || !ytReady || ytFailed) return;
-  try { yt.mute(); yt.playVideo(); setTimeout(() => { if (!songOn) yt.pauseVideo(); }, 400); } catch {}
+  try { if (IS_IOS) yt.mute(); else { yt.unMute(); yt.setVolume(0); } yt.seekTo(song.start, true); yt.playVideo(); } catch {}
 }
 function playSong() {
   songOn = true;
   if (!song || ytFailed || !yt || !ytReady) return startMusic(wish.occasion);
-  $('#ytBox').classList.remove('hidden');
   try { yt.seekTo(song.start, true); if (isMuted()) yt.mute(); else yt.unMute(); yt.setVolume(VOL); yt.playVideo(); } catch {}
+  if (yt.getPlayerState?.() === 1) { stopMusic(); watchClip(); }      // already running from the tap
   setTimeout(() => {                                  // blocked? fall back to the tune and offer a tap
     if (!songOn) return;
     const st = yt.getPlayerState?.();
@@ -93,7 +97,7 @@ function watchClip() {
     if (t >= song.start + song.length - 0.5 || t < song.start - 1) { yt.seekTo(song.start, true); yt.setVolume(VOL); }
   } catch {}
   clipTimer = setInterval(() => {
-    if (!yt?.getCurrentTime) return;
+    if (!yt?.getCurrentTime || !songOn) return;
     const left = song.start + song.length - yt.getCurrentTime();
     if (left <= 0) { clearInterval(clipTimer); try { yt.pauseVideo(); yt.setVolume(VOL); } catch {} return; }
     try { yt.setVolume(left < 3 ? Math.round(VOL * left / 3) : VOL); } catch {}
@@ -101,13 +105,13 @@ function watchClip() {
 }
 function stopSong() {
   clearInterval(clipTimer);
-  songOn = false; stopMusic();
+  songOn = false; stopMusic(); stopSuspense();
   try { yt?.pauseVideo(); } catch {}
-  $('#ytBox').classList.add('hidden'); $('#ytTap').classList.add('hidden');
+  $('#ytTap').classList.add('hidden');
 }
 $('#ytTap').onclick = () => { try { yt.seekTo(song.start, true); yt.unMute(); yt.setVolume(VOL); yt.playVideo(); } catch {} };
 
-let state = 'idle', openStart = 0, countStart = 0, burstFired = false, textShown = false;
+let state = 'idle', openStart = 0, countStart = 0, burstFired = false, textShown = false, lastHit = -9, hitPower = 0;
 
 stage.onFrame((t, dt) => {
   sparkles.userData.update(t, dt);
@@ -127,7 +131,10 @@ stage.onFrame((t, dt) => {
     gift.rotation.z = Math.sin(t * (18 + c * 30)) * 0.012 * (1 + c * 4);
     gift.position.x = Math.sin(t * (23 + c * 30)) * 0.008 * (1 + c * 4);
     lid.position.y = H + Math.abs(Math.sin(t * (10 + c * 25))) * 0.06 * c;
-    burstLight.intensity = c * c * 6;   // light starts leaking out of the box
+    // on every boom: a burst of light from inside the box and a squash of the box, stronger each number
+    const p = Math.max(0, 1 - (t - lastHit) * 3.5), hp = p * p * (0.6 + hitPower);
+    burstLight.intensity = c * c * 6 + hp * 9;   // light leaks out of the box, flaring on each hit
+    gift.scale.set(1 + hp * 0.05, 1 - hp * 0.08, 1 + hp * 0.05);
     return;
   }
   gift.position.x = 0;
@@ -149,7 +156,7 @@ stage.onFrame((t, dt) => {
     if (!burstFired) {
       burstFired = true;
       confetti.burst(new THREE.Vector3(0, H, 0), THEMES[wish.occasion].confetti);
-      playChime(); playSong();
+      stopSuspense(); playChime(); playSong();
       stage.setTheme(wish.occasion, 1.6);
       sparkles.userData.setColor(THEMES[wish.occasion].spark);
       celebration?.start(t);
@@ -227,18 +234,26 @@ function openGift() {
   if (state !== 'idle' || $('#openBtn').classList.contains('hidden')) return;
   state = 'counting'; countStart = stage.elapsed;
   primeSong();
+  startSuspense(COUNT_FROM, 0.9);   // suspense music for every wish, its booms land on each number
   $('#before').classList.add('hidden');
-  const el = $('#bigCount');
+  document.body.classList.add('counting');
+  const el = $('#bigCount'), flashEl = $('#hitFlash');
   let n = COUNT_FROM;
   const show = () => {
-    el.textContent = n; el.classList.remove('hidden', 'pop'); void el.offsetWidth; el.classList.add('pop');
-    playTick(n === 1);
+    const i = (COUNT_FROM - n) / (COUNT_FROM - 1);          // 0 on the first number -> 1 on the last
+    $('#countNum').textContent = n;
+    el.style.setProperty('--i', i); flashEl.style.setProperty('--i', i);
+    document.body.style.setProperty('--amp', `${3 + i * 9}px`);
+    [el, flashEl, document.body].forEach(x => x.classList.remove('hit', 'on', 'shake'));
+    void el.offsetWidth;                                     // restart the CSS animations
+    el.classList.remove('hidden'); el.classList.add('hit'); flashEl.classList.add('on'); document.body.classList.add('shake');
+    lastHit = stage.elapsed; hitPower = i;
   };
   show();
   countTimer = setInterval(() => {
     if (--n > 0) return show();
     clearInterval(countTimer);
-    el.classList.add('hidden');
+    el.classList.add('hidden'); document.body.classList.remove('counting', 'shake');
     state = 'opening'; openStart = stage.elapsed;
     if (!isPreview) api(`/api/wishes/${encodeURIComponent(id)}/open`, { method: 'POST' }).catch(() => {});
   }, 1000);
@@ -267,7 +282,7 @@ function showMessage() {
 
 $('#replayBtn').onclick = () => {
   clearInterval(typing); clearInterval(countTimer);
-  $('#bigCount').classList.add('hidden'); gift.position.x = 0;
+  $('#bigCount').classList.add('hidden'); gift.position.x = 0; document.body.classList.remove('counting', 'shake');
   document.querySelectorAll('#after .fade-up').forEach(el => el.classList.remove('in'));
   $('#after').classList.add('hidden');
   confetti.clear(); celebration?.stop(); stopSong();

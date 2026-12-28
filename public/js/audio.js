@@ -101,6 +101,66 @@ export function stopFizz() {
   const c = ensure(); fizz.g.gain.setTargetAtTime(0, c.currentTime, 0.1); fizz.src.stop(c.currentTime + 0.5); fizz = null;
 }
 
+// ---------- suspense music for the 5-4-3-2-1 countdown (every wish) ----------
+// Low drone that opens up, a rising tremolo string, a cinematic "boom" exactly on each number (with a reversed
+// whoosh sucking into it), heartbeats in between that speed up, and a timpani roll into the burst.
+let suspense = null;
+export function startSuspense(count = 5, tail = 0.9) {
+  if (muted || suspense) return;
+  const c = ensure(), t = c.currentTime + 0.02, dur = count + tail;
+  const out = c.createGain(); out.gain.setValueAtTime(0.0001, t); out.gain.exponentialRampToValueAtTime(1, t + 0.15); out.connect(master);
+  const nodes = [];
+  const thump = (when, vol, freq = 55, len = 0.3) => {
+    const o = c.createOscillator(), g = c.createGain();
+    o.frequency.setValueAtTime(freq * 1.8, when); o.frequency.exponentialRampToValueAtTime(freq, when + 0.1);
+    g.gain.setValueAtTime(vol, when); g.gain.exponentialRampToValueAtTime(0.0001, when + len);
+    o.connect(g); g.connect(out); o.start(when); o.stop(when + len + 0.05);
+  };
+  const hiss = (when, len, vol, f0, f1, type = 'bandpass', rise = false) => {
+    const src = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain();
+    src.buffer = noise(); f.type = type; f.Q.value = 1.2;
+    f.frequency.setValueAtTime(f0, when); f.frequency.exponentialRampToValueAtTime(f1, when + len);
+    if (rise) { g.gain.setValueAtTime(0.0001, when); g.gain.exponentialRampToValueAtTime(vol, when + len); }
+    else { g.gain.setValueAtTime(vol, when); g.gain.exponentialRampToValueAtTime(0.0001, when + len); }
+    src.connect(f); f.connect(g); g.connect(out); src.start(when, Math.random()); src.stop(when + len + 0.02);
+  };
+  // drone (D) through a filter that slowly opens
+  const df = c.createBiquadFilter(); df.type = 'lowpass'; df.Q.value = 4;
+  df.frequency.setValueAtTime(150, t); df.frequency.exponentialRampToValueAtTime(1600, t + dur); df.connect(out);
+  [36.7, 37.15, 73.4].forEach(fr => {
+    const o = c.createOscillator(), g = c.createGain(); o.type = 'sawtooth'; o.frequency.value = fr; g.gain.value = 0.06;
+    o.connect(g); g.connect(df); o.start(t); nodes.push(o);
+  });
+  // rising tremolo "strings"
+  const r = c.createOscillator(), rf = c.createBiquadFilter(), rg = c.createGain(), trem = c.createOscillator(), tg = c.createGain();
+  r.type = 'sawtooth'; r.frequency.setValueAtTime(220, t); r.frequency.exponentialRampToValueAtTime(880, t + dur);
+  rf.type = 'lowpass'; rf.frequency.value = 2600;
+  rg.gain.setValueAtTime(0.0001, t); rg.gain.exponentialRampToValueAtTime(0.04, t + dur);
+  trem.frequency.setValueAtTime(5, t); trem.frequency.linearRampToValueAtTime(14, t + dur); tg.gain.value = 0.018;
+  trem.connect(tg); tg.connect(rg.gain); r.connect(rf); rf.connect(rg); rg.connect(out);
+  r.start(t); trem.start(t); nodes.push(r, trem);
+  // one boom per number, louder each time; heartbeat in between
+  for (let i = 0; i < count; i++) {
+    const when = t + i, k = i / Math.max(1, count - 1);
+    if (i > 0) hiss(when - 0.45, 0.45, 0.05 + 0.08 * k, 400, 5000, 'bandpass', true);   // reversed whoosh into the hit
+    thump(when, 0.55 + 0.35 * k, 46, 0.9);                                             // sub boom
+    thump(when, 0.25 + 0.2 * k, 110, 0.25);                                            // punch
+    hiss(when, 0.6, 0.12 + 0.12 * k, 2400, 150, 'lowpass');                            // impact noise tail
+    if (i >= 1 && i < count - 1) { thump(when + 0.5, 0.22, 52); thump(when + 0.66, 0.15, 52); }
+  }
+  // timpani roll crescendo from just after "1" into the burst
+  for (let x = t + count - 0.35; x < t + dur; x += 0.05) thump(x, 0.05 + 0.45 * ((x - (t + count - 0.35)) / (dur - count + 0.35)), 68);
+  suspense = { out, nodes };
+}
+export function stopSuspense() {
+  if (!suspense) return;
+  const c = ensure(), t = c.currentTime, { out, nodes } = suspense;
+  out.gain.cancelScheduledValues(t); out.gain.setValueAtTime(out.gain.value, t); out.gain.setTargetAtTime(0.0001, t, 0.12);
+  nodes.forEach(n => { try { n.stop(t + 1); } catch {} });
+  setTimeout(() => out.disconnect(), 1500);
+  suspense = null;
+}
+
 // ---------- occasion songs (public-domain melodies, synthesized live) ----------
 // notes: [midi, beats] (0 = rest). chords: [rootMidi, beats, 'm' for minor]. spb = seconds per beat.
 const SONGS = {
@@ -237,6 +297,6 @@ export function stopMusic() { clearInterval(loopTimer); loopTimer = null; }
 export function setMuted(m) {
   muted = m;
   if (ctx) master.gain.setTargetAtTime(m ? 0 : 0.5, ctx.currentTime, 0.1);
-  if (m) { stopMusic(); stopFizz(); }
+  if (m) { stopMusic(); stopFizz(); stopSuspense(); }
 }
 export const isMuted = () => muted;

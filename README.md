@@ -76,6 +76,8 @@ Meta charges a small fee per template message, which varies by country and categ
 
 ## Songs and photos
 
+- **Countdown** (every wish, always on): suspense music with a cinematic boom on each number 5-4-3-2-1, synced to the number animation (gold slam-in, shock-wave rings, flash, screen shake, light flaring from the box), then a timpani roll into the burst.
+- **YouTube songs are audio only**: the player is invisible. It is started silently in the recipient's "open" tap (browsers only allow sound after a tap) and turned up at the burst, so the song plays by itself. If a phone still blocks it, a small "Tap to play song" button appears and the default song plays meanwhile.
 - **Default song per occasion** (synthesized in the browser, public-domain tunes): Birthday = Happy Birthday, New Year = Auld Lang Syne, Valentine's = Für Elise, Anniversary = Canon in D, Festival = festive tune with tabla and tanpura, Special = Ode to Joy.
 - **Language songs** (Telugu, Tamil, English, Hindi, Malayalam, Kannada): the sender picks a language, finds a song on YouTube and pastes its link. The sender crops it Instagram-style (listen, then drag a 30, 45 or 60-second box along the song strip on the create page, in public/js/clipper.js), and only that clip plays, fading out at the end, through YouTube's official embedded player when the gift opens. Film songs are copyrighted, so the site never hosts audio files itself. If the browser blocks sound or the video can't be embedded, the default song plays and the mini player shows "Tap to play".
 - **Optional photo** of the recipient: resized to 640px JPEG in the browser, stored in the `wishes.photo` column, served at `/api/wishes/:slug/photo`, and shown in a gold frame on the reveal.

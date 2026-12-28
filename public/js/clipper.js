@@ -23,7 +23,8 @@ export const fmtTime = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).
 
 export function createClipper(root, { onChange }) {
   root.innerHTML = `
-    <div class="clip-video"><div class="clip-player"></div><div class="clip-msg">Loading song…</div></div>
+    <div class="clip-player" aria-hidden="true"></div>
+    <div class="clip-msg hint">Loading song…</div>
     <div class="clip-bar">
       <button type="button" class="clip-play" aria-label="Play or pause">▶</button>
       <div class="clip-range"><b class="clip-from">0:00</b> – <b class="clip-to">0:45</b><small class="clip-total"></small></div>
@@ -107,7 +108,9 @@ export function createClipper(root, { onChange }) {
     await loadYouTubeApi();
     const whenDuration = () => {
       const d = player.getDuration?.() || 0;
-      if (d > 0) { duration = d; start = clampStart(start); layout(); q('.clip-msg').hidden = true; onChange(start); }
+      if (d > 0) {
+        duration = d; start = clampStart(start); layout(); q('.clip-msg').hidden = true; onChange(start);
+      }
       else setTimeout(whenDuration, 300);
     };
     if (player) { player.cueVideoById({ videoId: id, startSeconds: start }); whenDuration(); return; }
@@ -121,7 +124,7 @@ export function createClipper(root, { onChange }) {
           playBtn.textContent = playing ? '❚❚' : '▶';
           clearInterval(timer); if (playing) timer = setInterval(tick, 150);
         },
-        onError: () => { q('.clip-msg').textContent = 'This video can’t be played on other sites. Please choose another song.'; q('.clip-msg').hidden = false; duration = 0; },
+        onError: () => { q('.clip-msg').textContent = 'This song can’t be played on other sites. Please choose another one.'; q('.clip-msg').hidden = false; duration = 0; },
       },
     });
   }
