@@ -41,6 +41,66 @@ export function playTick(last = false) {
   bell(last ? N(88) : N(76), t, last ? 1.2 : 0.5, last ? 0.22 : 0.16);
 }
 
+// ---------- cracker sounds (filtered noise) ----------
+let _noise;
+function noise() {
+  const c = ensure();
+  if (_noise) return _noise;
+  _noise = c.createBuffer(1, c.sampleRate * 2, c.sampleRate);
+  const d = _noise.getChannelData(0);
+  for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+  return _noise;
+}
+function noiseBurst({ when, dur, vol, type = 'lowpass', f0, f1, q = 0.7 }) {
+  const c = ensure(), src = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain();
+  src.buffer = noise(); f.type = type; f.Q.value = q;
+  f.frequency.setValueAtTime(f0, when); f.frequency.exponentialRampToValueAtTime(f1, when + dur);
+  g.gain.setValueAtTime(vol, when); g.gain.exponentialRampToValueAtTime(0.0001, when + dur);
+  src.connect(f); f.connect(g); g.connect(master);
+  src.start(when, Math.random()); src.stop(when + dur + 0.05);
+}
+
+let lastBang = 0;
+export function playBang(distance = 4) {
+  if (muted) return;
+  const c = ensure(), t = c.currentTime;
+  if (t - lastBang < 0.12) return; lastBang = t;              // avoid stacking too many at once
+  const vol = 0.9 / (1 + distance * 0.25), delay = distance * 0.02;   // farther = quieter and slightly later
+  noiseBurst({ when: t + delay, dur: 1.1, vol, f0: 1800, f1: 120 });
+  const o = c.createOscillator(), g = c.createGain();            // low "thump"
+  o.frequency.setValueAtTime(90, t + delay); o.frequency.exponentialRampToValueAtTime(35, t + delay + 0.4);
+  g.gain.setValueAtTime(vol * 0.9, t + delay); g.gain.exponentialRampToValueAtTime(0.0001, t + delay + 0.5);
+  o.connect(g); g.connect(master); o.start(t + delay); o.stop(t + delay + 0.6);
+}
+
+export function playWhoosh() {
+  if (muted) return;
+  const t = ensure().currentTime;
+  noiseBurst({ when: t, dur: 1.0, vol: 0.06, type: 'bandpass', f0: 500, f1: 3500, q: 2 });
+}
+
+export function playCrackle(n = 8) {
+  if (muted) return;
+  const t = ensure().currentTime;
+  for (let i = 0; i < n; i++) noiseBurst({ when: t + Math.random() * 0.35, dur: 0.03, vol: rand01() * 0.12, type: 'highpass', f0: 2500, f1: 4000 });
+}
+const rand01 = () => 0.4 + Math.random() * 0.6;
+
+// Continuous sparkler fizz
+let fizz;
+export function startFizz() {
+  if (muted || fizz) return;
+  const c = ensure(), src = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain();
+  src.buffer = noise(); src.loop = true; f.type = 'bandpass'; f.frequency.value = 6000; f.Q.value = 0.8;
+  g.gain.value = 0; g.gain.linearRampToValueAtTime(0.035, c.currentTime + 0.5);
+  src.connect(f); f.connect(g); g.connect(master); src.start();
+  fizz = { src, g };
+}
+export function stopFizz() {
+  if (!fizz) return;
+  const c = ensure(); fizz.g.gain.setTargetAtTime(0, c.currentTime, 0.1); fizz.src.stop(c.currentTime + 0.5); fizz = null;
+}
+
 // I–V–vi–IV arpeggio in C major
 const PROG = [[60, 64, 67, 72], [55, 59, 62, 67], [57, 60, 64, 69], [53, 57, 60, 65]];
 export function startMusic() {
@@ -65,6 +125,6 @@ export function stopMusic() { clearInterval(loopTimer); loopTimer = null; }
 export function setMuted(m) {
   muted = m;
   if (ctx) master.gain.setTargetAtTime(m ? 0 : 0.5, ctx.currentTime, 0.1);
-  if (m) stopMusic();
+  if (m) { stopMusic(); stopFizz(); }
 }
 export const isMuted = () => muted;

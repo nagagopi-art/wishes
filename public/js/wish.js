@@ -1,6 +1,7 @@
 import { api, $, OCCASIONS } from './common.js';
-import { createStage, buildGiftBox, buildOccasionObject, makeSparkles, Confetti, Fireworks, makeFlash, THEMES, THREE } from './scenes.js';
-import { playChime, playTick, startMusic, stopMusic, setMuted, isMuted } from './audio.js';
+import { createStage, buildGiftBox, buildOccasionObject, makeSparkles, Confetti, makeFlash, THEMES, THREE } from './scenes.js';
+import { playChime, playTick, startMusic, stopMusic, startFizz, setMuted, isMuted } from './audio.js';
+import { createCelebration } from './celebrate.js';
 
 const ease = {
   outCubic: x => 1 - (1 - x) ** 3,
@@ -40,13 +41,12 @@ const { lid, body, H, lidMats } = gift.userData;
 const flash = makeFlash(); flash.position.set(0, H + 0.2, 0.2); stage.scene.add(flash);
 const burstLight = new THREE.PointLight(0xffd9a0, 0, 8); burstLight.position.set(0, H + 0.4, 0.6); stage.scene.add(burstLight);
 const confetti = new Confetti(stage.scene);
-const fireworks = new Fireworks(stage.scene);
 
 const holder = new THREE.Group(); holder.visible = false; stage.scene.add(holder);
-let occObj = null;
+let occObj = null, celebration = null;
 if (wish) {
   buildOccasionObject(wish.occasion).then(o => { occObj = o; holder.add(o); }).catch(console.error);
-  fireworks.colors = THEMES[wish.occasion].confetti;
+  celebration = createCelebration(stage, wish.occasion, THEMES[wish.occasion]);
 }
 
 let state = 'idle', openStart = 0, countStart = 0, burstFired = false, textShown = false;
@@ -54,7 +54,7 @@ let state = 'idle', openStart = 0, countStart = 0, burstFired = false, textShown
 stage.onFrame((t, dt) => {
   sparkles.userData.update(t, dt);
   confetti.update(dt);
-  fireworks.update(dt);
+  celebration?.update(t, dt);
 
   if (state === 'idle') {
     gift.rotation.y = Math.sin(t * 0.6) * 0.35 - 0.3;
@@ -94,7 +94,7 @@ stage.onFrame((t, dt) => {
       playChime(); startMusic();
       stage.setTheme(wish.occasion, 1.6);
       sparkles.userData.setColor(THEMES[wish.occasion].spark);
-      setTimeout(() => (fireworks.auto = true), 700);
+      celebration?.start(t);
     }
     const f = clamp01((k - 0.9) / 1.1);
     flash.scale.setScalar(0.5 + ease.outCubic(f) * 5);
@@ -210,7 +210,7 @@ $('#replayBtn').onclick = () => {
   $('#bigCount').classList.add('hidden'); gift.position.x = 0;
   document.querySelectorAll('#after .fade-up').forEach(el => el.classList.remove('in'));
   $('#after').classList.add('hidden');
-  confetti.clear(); fireworks.clear();
+  confetti.clear(); celebration?.stop();
   stage.setTheme('gift', 0.8); sparkles.userData.setColor(THEMES.gift.spark);
   gift.visible = true; body.scale.setScalar(1);
   lid.position.set(0, H, 0); lid.rotation.set(0, 0, 0); lidMats.forEach(m => (m.opacity = 1));
@@ -225,6 +225,6 @@ $('#replayBtn').onclick = () => {
 $('#muteBtn').onclick = () => {
   setMuted(!isMuted());
   $('#muteBtn').textContent = isMuted() ? '🔇' : '♪';
-  if (!isMuted() && state !== 'idle') startMusic();
+  if (!isMuted() && state !== 'idle') { startMusic(); startFizz(); }
 };
 window.addEventListener('pagehide', stopMusic);

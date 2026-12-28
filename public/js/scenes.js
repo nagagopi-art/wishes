@@ -26,7 +26,7 @@ const pick = arr => arr[Math.floor(Math.random() * arr.length)];
 
 // ---------- shared textures ----------
 let _dot;
-function dotTexture() {
+export function dotTexture() {
   if (_dot) return _dot;
   const c = document.createElement('canvas'); c.width = c.height = 64;
   const g = c.getContext('2d'), grd = g.createRadialGradient(32, 32, 0, 32, 32, 32);
@@ -539,49 +539,6 @@ export class Confetti {
     this.mesh.instanceMatrix.needsUpdate = true;
   }
   clear() { this.mesh.visible = false; }
-}
-
-export class Fireworks {
-  constructor(scene) { this.scene = scene; this.items = []; this.auto = false; this.timer = 0; this.colors = ['#ffd36b']; }
-  launch(colors = this.colors) {
-    const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(3), 3));
-    const color = new THREE.Color(pick(colors));
-    const mat = new THREE.PointsMaterial({ size: 0.12, map: dotTexture(), color: color.clone().multiplyScalar(3), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false });
-    const pts = new THREE.Points(geo, mat); this.scene.add(pts);
-    this.items.push({ type: 'rocket', pts, color, pos: new THREE.Vector3(rand(-3.5, 3.5), -0.5, rand(-4, -2)), vel: new THREE.Vector3(rand(-0.3, 0.3), rand(4.2, 5.2), 0), life: 0, fuse: rand(0.55, 0.8) });
-  }
-  explode(pos, color) {
-    const n = 160, arr = new Float32Array(n * 3), vel = [];
-    for (let i = 0; i < n; i++) {
-      arr.set([pos.x, pos.y, pos.z], i * 3);
-      const v = new THREE.Vector3().randomDirection().multiplyScalar(rand(1.6, 2.2)); vel.push(v);
-    }
-    const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(arr, 3));
-    const mat = new THREE.PointsMaterial({ size: 0.09, map: dotTexture(), color: color.clone().multiplyScalar(3), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false });
-    const pts = new THREE.Points(geo, mat); this.scene.add(pts);
-    this.items.push({ type: 'burst', pts, vel, life: 0 });
-  }
-  update(dt) {
-    if (this.auto) { this.timer -= dt; if (this.timer <= 0) { this.launch(); this.timer = rand(0.35, 0.9); } }
-    for (let k = this.items.length - 1; k >= 0; k--) {
-      const it = this.items[k]; it.life += dt;
-      const attr = it.pts.geometry.attributes.position;
-      if (it.type === 'rocket') {
-        it.vel.y -= 2.5 * dt; it.pos.addScaledVector(it.vel, dt); attr.setXYZ(0, it.pos.x, it.pos.y, it.pos.z); attr.needsUpdate = true;
-        if (it.life > it.fuse) { this.explode(it.pos, it.color); this.remove(k); }
-      } else {
-        for (let i = 0; i < it.vel.length; i++) {
-          const v = it.vel[i]; v.y -= 1.1 * dt; v.multiplyScalar(1 - 1.6 * dt);
-          attr.setXYZ(i, attr.getX(i) + v.x * dt, attr.getY(i) + v.y * dt, attr.getZ(i) + v.z * dt);
-        }
-        attr.needsUpdate = true;
-        it.pts.material.opacity = Math.max(0, 1 - it.life / 2.2) * (0.75 + 0.25 * Math.sin(it.life * 40));
-        if (it.life > 2.2) this.remove(k);
-      }
-    }
-  }
-  remove(k) { const it = this.items[k]; this.scene.remove(it.pts); it.pts.geometry.dispose(); it.pts.material.dispose(); this.items.splice(k, 1); }
-  clear() { this.auto = false; while (this.items.length) this.remove(this.items.length - 1); }
 }
 
 export function makeFlash(color = "#ffd9a8") {
