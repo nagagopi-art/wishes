@@ -4,13 +4,13 @@ const fmt = iso => (iso ? new Date(iso).toLocaleString(undefined, { dateStyle: '
 const STATUS = { pending: 'Scheduled', sent: 'Sent', manual: 'Due now: tap to send', failed: 'Failed' };
 
 function msgRow(m, w) {
-  const icon = m.channel === 'email' ? '✉️' : '💬';
-  const link = m.channel === 'email' ? w.links.gmail : w.links.whatsapp;
+  const icon = { email: '✉️', whatsapp: '💬', sms: '📱' }[m.channel];
+  const link = { email: w.links.gmail, whatsapp: w.links.whatsapp, sms: w.links.sms }[m.channel];
   let actions = '';
   if (m.status === 'pending') actions = `<button class="btn ghost sm" data-cancel="${m.id}">Cancel</button>`;
   if (m.status === 'manual' || m.status === 'failed')
-    actions = `<a class="btn ${m.channel === 'email' ? 'gm' : 'wa'} sm" target="_blank" rel="noopener" href="${esc(link)}" data-manual="${m.id}">${icon} Send now</a>`;
-  return `<div class="msg">${icon} <span>${esc(m.to_address)}</span>
+    actions = `<a class="btn ${{ email: 'gm', whatsapp: 'wa', sms: 'ghost' }[m.channel]} sm" target="_blank" rel="noopener" href="${esc(link)}" data-manual="${m.id}">${icon} Send now</a>`;
+  return `<div class="msg">${icon} <span>${esc(m.channel === 'email' ? m.to_address : '+' + m.to_address)}</span>
     <span class="badge ${m.status}">${STATUS[m.status] || m.status}</span>
     <span class="hint" style="margin:0">${m.status === 'sent' ? fmt(m.sent_at) : fmt(m.send_at)}</span>${actions}</div>`;
 }

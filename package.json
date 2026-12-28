@@ -12,6 +12,7 @@
   "type": "commonjs",
   "dependencies": {
     "dotenv": "^18.0.10",
+    "es-module-shims": "^1.10.0",
     "express": "^4.22.3",
     "nodemailer": "^11.4.1",
     "three": "^0.160.0"

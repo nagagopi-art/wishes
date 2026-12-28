@@ -11,7 +11,8 @@ The recipient opens a link and sees a glossy 3D gift box with their name in gold
 | Frontend  | Plain HTML/CSS/JS modules + **Three.js** (PBR materials, studio reflections, bloom, mirror floor). No build step. |
 | Backend   | **Node.js + Express** |
 | Database  | **SQLite** through Node's built-in `node:sqlite` (no native compile). File: `data/wishes.db` |
-| Email     | **Brevo** HTTP API (or Gmail SMTP through Nodemailer) |
+| Email     | **Brevo** HTTP API, **Google Apps Script** (your Gmail), or Gmail SMTP |
+| SMS       | Spare **Android phone** as gateway (SMS Gateway for Android / httpSMS) |
 | WhatsApp  | **WhatsApp Business Cloud API** for automatic sends, `wa.me` links otherwise |
 
 ## Run locally
@@ -28,7 +29,7 @@ npm start                # http://localhost:3000
 
 ## How sending works
 
-Wishes are delivered **from the site's own accounts**: the site's WhatsApp Business number and the site's email address. They never come from the personal WhatsApp or Gmail of the person creating the wish. The email's display name reads "Vicky via Surprise Wishes" so the recipient knows who it's from.
+Wishes are delivered **from the site's own accounts**: the site's WhatsApp Business number, the site's SMS phone and the site's email address. They never come from the personal WhatsApp or Gmail of the person creating the wish. The email's display name reads "Vicky via Surprise Wishes" so the recipient knows who it's from.
 
 - **Send now**: queued and sent within seconds.
 - **Schedule**: sent automatically at the chosen time. You need to log in to schedule, so you can see and cancel messages. A worker checks every 15 seconds and retries failures up to 3 times.
@@ -44,6 +45,25 @@ Render's free tier blocks SMTP, so email goes through Brevo's HTTP API.
 4. Set `BREVO_API_KEY`, `MAIL_FROM_EMAIL` (and optionally `MAIL_FROM_NAME`).
 
 Alternative on hosts that allow SMTP: set `GMAIL_USER` and `GMAIL_APP_PASSWORD` (Google App Password).
+
+### Site email, free alternative: your own Gmail via Google Apps Script (about 100/day)
+1. Sign in to the Gmail the site should send from, then open https://script.google.com and create a **New project**.
+2. Paste in [scripts/gmail-sender.gs](scripts/gmail-sender.gs) and change `SECRET` to a long random string.
+3. Go to **Deploy → New deployment → Web app**. Set *Execute as: Me* and *Who has access: Anyone*, click Deploy, allow the permissions, and copy the `/exec` URL.
+4. Set `GAS_MAIL_URL` (that URL) and `GAS_MAIL_SECRET` (the same secret). Opening the URL in a browser shows `"ok":true` and today's remaining quota.
+
+If both Brevo and Apps Script are set, Brevo is used.
+
+### Site SMS, free, using a spare Android phone
+The site tells an Android phone to send each SMS from its SIM, so it costs only your normal SMS plan. The **gateway phone must be Android**, because iPhones don't allow apps to send SMS. **Recipients can use any phone.** Keep the gateway phone charged, online, and exempt from battery optimisation.
+
+- **SMS Gateway for Android** (open source, no limits): install from https://sms-gate.app, turn on **Cloud server**, and note the username and password it shows. Then set `SMS_PROVIDER=smsgate`, `SMSGATE_USER`, `SMSGATE_PASSWORD`.
+- **httpSMS** (open source, free tier): install from https://httpsms.com, sign in, and copy the API key. Then set `SMS_PROVIDER=httpsms`, `HTTPSMS_API_KEY`, `HTTPSMS_FROM` (the phone's number with country code).
+
+The SMS is plain text without emoji, so it stays short: `Hi Priya! Vicky has left a surprise Birthday gift for you. Open it: <link>`
+
+### iPhone and Android
+The site works in Safari on iPhone (an import-map polyfill covers iOS versions before 16.4) and in Chrome on Android. Rendering quality is reduced slightly on phones for smooth animation. The "Share…" button uses the phone's native share sheet, and the "My SMS" link opens the Messages app on both platforms.
 
 ### Site WhatsApp number (Meta WhatsApp Business Cloud API)
 1. At https://developers.facebook.com create an app, then add **WhatsApp**. Meta gives you a free test number that can message up to 5 verified numbers, which is enough for testing.

@@ -55,7 +55,8 @@ const FadeReflectorShader = {
 
 // ---------- stage ----------
 export function createStage(canvas, opts = {}) {
-  const o = { theme: 'gift', bloom: true, maxPixelRatio: 2, fov: 35, camPos: [0, 0, 5], target: [0, 0, 0], reflector: false, ...opts };
+  const isPhone = matchMedia('(pointer: coarse)').matches;
+  const o = { theme: 'gift', bloom: true, maxPixelRatio: isPhone ? 1.5 : 2, fov: 35, camPos: [0, 0, 5], target: [0, 0, 0], reflector: false, ...opts };
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, o.maxPixelRatio));
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -82,7 +83,7 @@ export function createStage(canvas, opts = {}) {
   if (o.reflector) {
     const mirror = new Reflector(new THREE.CircleGeometry(4, 64), {
       shader: FadeReflectorShader, color: 0x999999,
-      textureWidth: Math.min(1024, innerWidth), textureHeight: Math.min(1024, innerHeight),
+      textureWidth: Math.min(isPhone ? 512 : 1024, innerWidth), textureHeight: Math.min(isPhone ? 512 : 1024, innerHeight),
     });
     mirror.material.transparent = true;
     mirror.rotation.x = -Math.PI / 2;

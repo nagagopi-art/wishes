@@ -27,6 +27,18 @@ services:
         sync: false
       - key: MAIL_FROM_NAME
         value: Surprise Wishes
+      # OR free email from your own Gmail via Google Apps Script (scripts/gmail-sender.gs)
+      - key: GAS_MAIL_URL
+        sync: false
+      - key: GAS_MAIL_SECRET
+        sync: false
+      # SMS from a spare Android phone (SMS Gateway for Android: set SMS_PROVIDER=smsgate)
+      - key: SMS_PROVIDER
+        sync: false
+      - key: SMSGATE_USER
+        sync: false
+      - key: SMSGATE_PASSWORD
+        sync: false
       # Site's own WhatsApp number (Meta WhatsApp Business Cloud API)
       - key: WHATSAPP_TOKEN
         sync: false

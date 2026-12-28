@@ -10,6 +10,7 @@ const db = require('./lib/db');
 const { OCCASIONS } = require('./lib/occasions');
 const { sendWishEmail, emailEnabled, emailProvider } = require('./lib/mailer');
 const { sendWhatsApp, whatsappEnabled, whatsappText } = require('./lib/whatsapp');
+const { sendSms, smsEnabled, smsProvider, smsText } = require('./lib/sms');
 const auth = require('./lib/auth');
 
 const app = express();
@@ -67,6 +68,8 @@ function shareLinks(wish, url) {
   const subject = `🎁 ${wish.sender_name} has left a surprise gift for you`;
   return {
     whatsapp: `https://wa.me/${wish.recipient_phone || ''}?text=${encodeURIComponent(text)}`,
+    // "sms:NUMBER?&body=" works on both iPhone and Android
+    sms: `sms:${wish.recipient_phone ? '+' + wish.recipient_phone : ''}?&body=${encodeURIComponent(smsText(wish, url))}`,
     gmail: `https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(wish.recipient_email || '')}` +
       `&su=${encodeURIComponent(subject)}&body=${encodeURIComponent(text)}`,
     shareText: text,
@@ -115,7 +118,7 @@ app.get('/api/auth/me', (req, res) => {
   res.json({ user: u || null });
 });
 
-app.get('/api/config', (_req, res) => res.json({ emailEnabled, whatsappEnabled }));
+app.get('/api/config', (_req, res) => res.json({ emailEnabled, whatsappEnabled, smsEnabled }));
 
 // ---------- wishes API ----------
 app.post('/api/wishes', rateLimit(30, 60 * 60e3), (req, res) => {
@@ -138,8 +141,10 @@ app.post('/api/wishes', rateLimit(30, 60 * 60e3), (req, res) => {
   } catch (e) { return res.status(400).json({ error: e.message }); }
 
   // Messages are always sent from the site's own WhatsApp number / email address.
-  const wantEmail = Boolean(b.sendEmail && email && emailEnabled), wantWa = Boolean(b.sendWhatsApp && phone && whatsappEnabled);
-  if (sendAt && !wantEmail && !wantWa) return res.status(400).json({ error: 'To schedule, add their email or WhatsApp number and tick at least one channel.' });
+  const wantEmail = Boolean(b.sendEmail && email && emailEnabled);
+  const wantWa = Boolean(b.sendWhatsApp && phone && whatsappEnabled);
+  const wantSms = Boolean(b.sendSms && phone && smsEnabled);
+  if (sendAt && !wantEmail && !wantWa && !wantSms) return res.status(400).json({ error: 'To schedule, add their email or mobile number and tick at least one channel.' });
   if (sendAt && !req.userId) return res.status(401).json({ error: 'Please log in to schedule messages, so you can track and manage them.' });
 
   let slug; do { slug = newSlug(); } while (getWish.get(slug));
@@ -151,11 +156,12 @@ app.post('/api/wishes', rateLimit(30, 60 * 60e3), (req, res) => {
   const when = sendAt || nowIso();
   if (wantEmail) queueMsg.run(wishId, 'email', email, when);
   if (wantWa) queueMsg.run(wishId, 'whatsapp', phone, when);
+  if (wantSms) queueMsg.run(wishId, 'sms', phone, when);
   setImmediate(processQueue);
 
   const wish = getWish.get(slug);
   const url = `${baseUrl(req)}/w/${slug}`;
-  res.status(201).json({ wish: publicWish(wish), url, links: shareLinks(wish, url), messages: msgsForWish.all(wishId), sendAt, emailEnabled, whatsappEnabled });
+  res.status(201).json({ wish: publicWish(wish), url, links: shareLinks(wish, url), messages: msgsForWish.all(wishId), sendAt, emailEnabled, whatsappEnabled, smsEnabled });
 });
 
 app.get('/api/wishes/:slug', (req, res) => {
@@ -216,13 +222,14 @@ async function processQueue() {
     for (const job of jobs) {
       const wish = getWish.get(job.slug);
       const link = `${PUBLIC_BASE()}/w/${wish.slug}`;
-      const auto = job.channel === 'email' ? emailEnabled : whatsappEnabled;
+      const auto = { email: emailEnabled, whatsapp: whatsappEnabled, sms: smsEnabled }[job.channel];
       if (!auto) {   // can't send automatically: show it as "due" in the sender's dashboard
         db.prepare("UPDATE message_queue SET status = 'manual' WHERE id = ?").run(job.id);
         continue;
       }
       try {
         if (job.channel === 'email') await sendWishEmail(wish, job.to_address, link);
+        else if (job.channel === 'sms') await sendSms(wish, job.to_address, link);
         else await sendWhatsApp(wish, job.to_address, link);
         db.prepare("UPDATE message_queue SET status = 'sent', sent_at = ?, attempts = attempts + 1 WHERE id = ?").run(nowIso(), job.id);
         console.log(`[queue] ${job.channel} sent for wish ${wish.slug}`);
@@ -240,6 +247,8 @@ setInterval(processQueue, 15e3);
 
 // ---------- pages ----------
 app.use('/vendor/three', express.static(path.join(__dirname, 'node_modules', 'three'), { maxAge: '7d' }));
+// Import-map polyfill for older iPhone Safari (< iOS 16.4) and older Android browsers
+app.use('/vendor/esms', express.static(path.join(__dirname, 'node_modules', 'es-module-shims', 'dist'), { maxAge: '7d' }));
 app.use(express.static(PUBLIC, { extensions: ['html'] }));
 
 const wishTemplate = () => fs.readFileSync(path.join(PUBLIC, 'wish.html'), 'utf8');
@@ -264,6 +273,7 @@ app.get('/preview/:occasion', (req, res) => {
 
 app.listen(PORT, () => {
   console.log(`Surprise Wishes running at http://localhost:${PORT}`);
-  console.log(`[email]    ${emailEnabled ? `sending from the site via ${emailProvider}` : 'not configured (set BREVO_API_KEY + MAIL_FROM_EMAIL)'}`);
+  console.log(`[email]    ${emailEnabled ? `sending from the site via ${emailProvider}` : 'not configured (Brevo, Apps Script or Gmail SMTP; see README)'}`);
+  console.log(`[sms]      ${smsEnabled ? `sending from the site via ${smsProvider} (Android gateway)` : 'not configured (set SMS_PROVIDER; see README)'}`);
   console.log(`[whatsapp] ${whatsappEnabled ? 'sending from the site via WhatsApp Cloud API' : 'not configured (set WHATSAPP_TOKEN, WHATSAPP_PHONE_NUMBER_ID, WHATSAPP_TEMPLATE)'}`);
 });

@@ -3,7 +3,7 @@ import { createStage, buildOccasionObject, makeSparkles, THEMES } from './scenes
 
 const params = new URLSearchParams(location.search);
 let occasion = OCCASIONS[params.get('occasion')] ? params.get('occasion') : 'birthday';
-let user = null, config = { emailEnabled: false, whatsappEnabled: false };
+let user = null, config = { emailEnabled: false, whatsappEnabled: false, smsEnabled: false };
 let mode = 'now';
 
 // ---------- live 3D preview ----------
@@ -47,14 +47,15 @@ function renderForm() {
     <fieldset>
       <legend>Deliver it</legend>
       <div class="row2">
-        <div class="field"><label for="recipientPhone">Their WhatsApp number</label><input id="recipientPhone" type="tel" placeholder="+91 98765 43210"></div>
+        <div class="field"><label for="recipientPhone">Their mobile number (WhatsApp / SMS)</label><input id="recipientPhone" type="tel" placeholder="+91 98765 43210"></div>
         <div class="field"><label for="recipientEmail">Their Gmail / email</label><input id="recipientEmail" type="email" placeholder="name@gmail.com"></div>
       </div>
       <div class="field" style="display:flex;gap:18px;flex-wrap:wrap">
         ${channelBox('sendWhatsApp', 'WhatsApp', config.whatsappEnabled)}
+        ${channelBox('sendSms', 'SMS', config.smsEnabled)}
         ${channelBox('sendEmail', 'email', config.emailEnabled)}
       </div>
-      <div class="hint" style="margin:-6px 0 12px">Messages are sent from the Surprise Wishes account, not your personal WhatsApp or email.</div>
+      <div class="hint" style="margin:-6px 0 12px">Messages are sent from the Surprise Wishes account, not your personal WhatsApp, SMS or email.</div>
       <div class="seg" role="tablist">
         <button type="button" data-m="now" class="on">Send now</button>
         <button type="button" data-m="schedule" ${anyAuto() ? '' : 'disabled title="Automatic sending is not set up yet"'}>Schedule</button>
@@ -97,7 +98,7 @@ async function submit(e) {
   const body = {
     occasion, senderName: v('senderName'), recipientName: v('recipientName'), message: v('message'),
     recipientPhone: v('recipientPhone'), recipientEmail: v('recipientEmail'),
-    sendWhatsApp: $('#sendWhatsApp').checked, sendEmail: $('#sendEmail').checked,
+    sendWhatsApp: $('#sendWhatsApp').checked, sendEmail: $('#sendEmail').checked, sendSms: $('#sendSms').checked,
     revealAt: iso('revealAt'),
   };
   if (mode === 'schedule') {
@@ -120,17 +121,17 @@ function channelBox(id, name, enabled) {
     ? `<label class="check"><input type="checkbox" id="${id}" checked> Send on ${name}</label>`
     : `<label class="check" style="opacity:.5" title="Not set up on this site yet"><input type="checkbox" id="${id}" disabled> Send on ${name} <small>(coming soon)</small></label>`;
 }
-const anyAuto = () => config.emailEnabled || config.whatsappEnabled;
+const anyAuto = () => config.emailEnabled || config.whatsappEnabled || config.smsEnabled;
 
 const fmt = iso => new Date(iso).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 
 function renderSuccess(res) {
   const queued = res.messages || [];
   const lines = queued.map(m => {
-    const name = m.channel === 'email' ? '✉️ Email' : '💬 WhatsApp';
+    const name = { email: '✉️ Email', whatsapp: '💬 WhatsApp', sms: '📱 SMS' }[m.channel];
     return res.sendAt
-      ? `<li>${name} to <b>${esc(m.to_address)}</b> will be sent by Surprise Wishes on <b>${fmt(m.send_at)}</b></li>`
-      : `<li>${name} to <b>${esc(m.to_address)}</b> is being sent by Surprise Wishes</li>`;
+      ? `<li>${name} to <b>${esc(m.channel === 'email' ? m.to_address : '+' + m.to_address)}</b> will be sent by Surprise Wishes on <b>${fmt(m.send_at)}</b></li>`
+      : `<li>${name} to <b>${esc(m.channel === 'email' ? m.to_address : '+' + m.to_address)}</b> is being sent by Surprise Wishes</li>`;
   }).join('');
   $('#formPanel').innerHTML = `
     <div class="success">
@@ -139,9 +140,11 @@ function renderSuccess(res) {
       <p class="sub">${lines ? (res.sendAt ? 'Everything is scheduled.' : 'We’re delivering it now.') : 'Copy the link below to share it.'}</p>
       ${lines ? `<ul class="sched-list">${lines}</ul>` : ''}
       <details class="self-share">
-        <summary>Or share it yourself from your own WhatsApp / Gmail</summary>
+        <summary>Or share it yourself from your own phone</summary>
         <div class="share-row">
+          ${navigator.share ? '<button class="btn gold sm" id="nativeShare">📤 Share…</button>' : ''}
           <a class="btn wa sm" target="_blank" rel="noopener" href="${esc(res.links.whatsapp)}">💬 My WhatsApp</a>
+          <a class="btn ghost sm" href="${esc(res.links.sms)}">📱 My SMS</a>
           <a class="btn gm sm" target="_blank" rel="noopener" href="${esc(res.links.gmail)}">✉️ My Gmail</a>
         </div>
       </details>
@@ -153,6 +156,8 @@ function renderSuccess(res) {
       </div>
       ${user ? '' : '<p class="hint"><a href="/login">Create a free account</a> to see when they open it and to schedule messages.</p>'}
     </div>`;
+  $('#nativeShare')?.addEventListener('click', () =>
+    navigator.share({ title: 'A surprise for you 🎁', text: res.links.shareText.replace(res.url, '').trim(), url: res.url }).catch(() => {}));
   $('#copyBtn').onclick = async () => {
     try { await navigator.clipboard.writeText(res.url); toast('Link copied!'); }
     catch { $('#link').select(); document.execCommand('copy'); toast('Link copied!'); }

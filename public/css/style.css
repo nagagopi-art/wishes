@@ -14,6 +14,7 @@
 }
 * { box-sizing: border-box; }
 html, body { margin: 0; }
+html { -webkit-text-size-adjust: 100%; }
 body { background: var(--bg); color: var(--text); font-family: var(--sans); font-variant-numeric: lining-nums; min-height: 100vh; -webkit-font-smoothing: antialiased; }
 a { color: inherit; }
 h1, h2, h3 { font-family: var(--serif); font-weight: 600; letter-spacing: .2px; }
@@ -58,7 +59,7 @@ main.wrap { padding: 8px clamp(16px, 5.5vw, 86px) 64px; max-width: 1440px; margi
 .field label { display: block; font-size: 13px; font-weight: 600; color: var(--muted); margin-bottom: 6px; letter-spacing: .3px; }
 .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 @media (max-width: 520px) { .row2 { grid-template-columns: 1fr; } }
-input, textarea, select { width: 100%; background: #0d0206; border: 1px solid var(--line); border-radius: 12px; color: var(--text); padding: 12px 14px; font: 15px var(--sans); outline: none; transition: border .2s, box-shadow .2s; }
+input, textarea, select { width: 100%; background: #0d0206; border: 1px solid var(--line); border-radius: 12px; color: var(--text); padding: 12px 14px; font: 16px var(--sans); outline: none; transition: border .2s, box-shadow .2s; }
 input:focus, textarea:focus, select:focus { border-color: var(--gold2); box-shadow: 0 0 0 3px #c98a2c33; }
 textarea { min-height: 96px; resize: vertical; }
 input[type=datetime-local] { color-scheme: dark; }
@@ -126,7 +127,7 @@ legend { padding: 0 6px; font-weight: 700; font-size: 14px; color: var(--gold); 
 @keyframes tin { from { opacity: 0; transform: translateY(10px); } }
 
 /* ===== wish page ===== */
-body.wish { overflow: hidden; height: 100svh; }
+body.wish { overflow: hidden; height: 100vh; height: 100svh; overscroll-behavior: none; -webkit-tap-highlight-color: transparent; }
 #stage { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
 .overlay { position: fixed; left: 0; right: 0; bottom: 0; padding: 0 16px max(28px, 5svh); text-align: center; pointer-events: none; z-index: 3; }
 .overlay > * { pointer-events: auto; }
