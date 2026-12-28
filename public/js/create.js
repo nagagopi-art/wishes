@@ -6,6 +6,9 @@ const params = new URLSearchParams(location.search);
 let occasion = OCCASIONS[params.get('occasion')] ? params.get('occasion') : 'birthday';
 let user = null, config = { emailEnabled: false, whatsappEnabled: false, smsEnabled: false };
 let mode = 'now';
+const HAS_PICKER = 'contacts' in navigator && 'select' in navigator.contacts;           // Android Chrome
+const IS_IOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const CAN_PICK = HAS_PICKER || IS_IOS;                                                    // hidden on computers
 const SONG_LANGS = [['tune', 'Default song'], ['telugu', 'Telugu'], ['tamil', 'Tamil'], ['english', 'English'], ['hindi', 'Hindi'], ['malayalam', 'Malayalam'], ['kannada', 'Kannada']];
 const BUILTIN_SONG = { birthday: 'Happy Birthday', newyear: 'Auld Lang Syne', valentine: 'Für Elise', anniversary: 'Canon in D', festival: 'a festive tune with tabla', special: 'Ode to Joy' };
 const SONG_QUERY = { birthday: 'birthday song', newyear: 'new year song', valentine: 'love song', anniversary: 'anniversary wedding song', festival: 'festival celebration song', special: 'celebration song' };
@@ -79,8 +82,11 @@ function renderForm() {
     <fieldset>
       <legend>Deliver it</legend>
       <div class="row2">
-        <div class="field"><label for="recipientPhone">Their mobile number (WhatsApp / SMS)</label><input id="recipientPhone" type="tel" placeholder="+91 98765 43210"></div>
-        <div class="field"><label for="recipientEmail">Their Gmail / email</label><input id="recipientEmail" type="email" placeholder="name@gmail.com"></div>
+        <div class="field"><label for="recipientPhone">Their mobile number (WhatsApp / SMS)</label>
+          <div class="with-btn"><input id="recipientPhone" type="tel" inputmode="tel" placeholder="+91 98765 43210" autocomplete="off">
+            ${CAN_PICK ? '<button type="button" class="pick-btn" data-pick="tel" aria-label="Choose from contacts">👤 Contacts</button>' : ''}</div></div>
+        <div class="field"><label for="recipientEmail">Their Gmail / email</label>
+          <input id="recipientEmail" type="email" inputmode="email" placeholder="name@gmail.com"></div>
       </div>
       <div class="field" style="display:flex;gap:18px;flex-wrap:wrap">
         ${channelBox('sendWhatsApp', 'WhatsApp', config.whatsappEnabled)}
@@ -104,6 +110,7 @@ function renderForm() {
     <button class="btn gold block" id="submitBtn" type="submit">🎁 Create surprise</button>
   </form>`;
 
+  document.querySelector('.pick-btn')?.addEventListener('click', pickContact);
   $('#photoInput').onchange = async e => {
     const f = e.target.files[0]; e.target.value = '';
     if (!f) return;
@@ -209,6 +216,49 @@ function updateSong() {
     $('#ytSearch').textContent = `🔍 Find ${name} ${OCCASIONS[occasion].label} songs on YouTube`;
     $('#ytSearch').href = 'https://www.youtube.com/results?search_query=' + encodeURIComponent(`${name} ${SONG_QUERY[occasion]}`);
   }
+}
+
+// ---------- pick a contact from the phone ----------
+// Android Chrome: the Contact Picker API opens the phone's contact list (the site only receives the one person chosen).
+// iPhone Safari has no such API, so we explain iOS's own AutoFill → Contacts, which fills the box from any contact.
+async function pickContact() {
+  if (HAS_PICKER) {
+    let list;
+    try { list = await navigator.contacts.select(['name', 'tel'], { multiple: false }); }
+    catch { return; }                                           // closed without choosing
+    const c = list?.[0]; if (!c) return;
+    const name = (c.name || []).find(Boolean), tels = [...new Set((c.tel || []).map(t => t.trim()).filter(Boolean))];
+    if (name && !$('#recipientName').value.trim()) $('#recipientName').value = name.slice(0, 40);
+    if (!tels.length) return toast(`${name || 'This contact'} has no phone number saved.`);
+    const tel = tels.length === 1 ? tels[0] : await chooseOne(`Which number for ${esc(name || 'this contact')}?`, tels);
+    if (tel) $('#recipientPhone').value = tel;
+    return;
+  }
+  chooseOne('Pick from your iPhone contacts', [], `
+    <ol class="ios-steps">
+      <li><b>Touch and hold</b> the mobile number box.</li>
+      <li>Tap <b>AutoFill</b> → <b>Contacts</b>.</li>
+      <li>Choose the person, then tap their number.</li>
+    </ol>
+    <p class="hint">Needs iOS 17 or later. On older iPhones, open Contacts, copy the number and paste it here.</p>`)
+    .then(() => $('#recipientPhone').focus());
+}
+
+// Small bottom-sheet chooser. Resolves with the chosen option (or null).
+function chooseOne(title, options, html = '') {
+  return new Promise(resolve => {
+    const wrap = document.createElement('div');
+    wrap.className = 'sheet-wrap';
+    wrap.innerHTML = `<div class="sheet" role="dialog" aria-modal="true"><h3>${title}</h3>${html}
+      ${options.map((o, i) => `<button type="button" class="btn ghost block sheet-opt" data-i="${i}">${esc(o)}</button>`).join('')}
+      <button type="button" class="btn gold block sheet-close">${options.length ? 'Cancel' : 'OK'}</button></div>`;
+    const done = v => { wrap.remove(); resolve(v); };
+    wrap.onclick = e => {
+      if (e.target === wrap || e.target.closest('.sheet-close')) return done(null);
+      const b = e.target.closest('.sheet-opt'); if (b) done(options[+b.dataset.i]);
+    };
+    document.body.appendChild(wrap);
+  });
 }
 
 function channelBox(id, name, enabled) {
