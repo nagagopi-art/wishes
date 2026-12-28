@@ -23,7 +23,7 @@ function msgRow(m, w) {
 async function load() {
   const { wishes } = await api('/api/my/wishes');
   const list = $('#list');
-  if (!wishes.length) { list.innerHTML = '<div class="empty">No surprises yet. <a href="/create">Create your first one</a> 🎁</div>'; return; }
+  if (!wishes.length) { list.innerHTML = '<div class="empty">nothing here yet 👀 <a href="/create">drop your first surprise</a> 🎁</div>'; return; }
   list.innerHTML = wishes.map(w => `
     <article class="wish-item">
       <div>

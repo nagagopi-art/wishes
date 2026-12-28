@@ -101,7 +101,7 @@ function publicWish(w) {
   return {
     slug: w.slug, occasion: w.occasion, occasionLabel: OCCASIONS[w.occasion]?.label,
     senderName: w.sender_name, recipientName: w.recipient_name, message: w.message,
-    revealAt: w.reveal_at, createdAt: w.created_at, music: musicOf(w),
+    revealAt: w.reveal_at, createdAt: w.created_at, music: musicOf(w), msgFont: w.msg_font || 'classic',
     photo: w.photo ? `/api/wishes/${w.slug}/photo` : null,
   };
 }
@@ -177,6 +177,7 @@ app.post('/api/wishes', requireUser, rateLimit(30, 60 * 60e3), h(async (req, res
   const start = st ? Math.min((+(st[1] || 0)) * 60 + +st[2], 36000) : yt?.start || 0;
   const len = [30, 45, 60].includes(+b.songLength) ? +b.songLength : 45;
   const music = yt ? `yt:${yt.id}:${start}:${lang}:${len}` : null;
+  const msgFont = ['classic', 'neon', 'typewriter', 'bubbly', 'handwritten'].includes(b.msgFont) ? b.msgFont : 'classic';
   const photo = typeof b.photo === 'string' && b.photo ? b.photo : null;
   if (photo && (!/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/]+=*$/.test(photo) || photo.length > 500_000))
     return res.status(400).json({ error: 'That photo could not be used. Try a different JPG or PNG.' });
@@ -194,9 +195,9 @@ app.post('/api/wishes', requireUser, rateLimit(30, 60 * 60e3), h(async (req, res
   if (sendAt && !wantEmail && !wantWa && !wantSms) return res.status(400).json({ error: 'To schedule, add their email or mobile number and tick at least one channel.' });
 
   let slug; do { slug = newSlug(); } while (await getWish(slug));
-  const r = await db.run(`INSERT INTO wishes (slug, user_id, occasion, sender_name, recipient_name, message, reveal_at, recipient_email, recipient_phone, music, photo)
-                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    slug, req.user.id, occasion, sender, recipient, message, revealAt, email || null, phone || null, music, photo);
+  const r = await db.run(`INSERT INTO wishes (slug, user_id, occasion, sender_name, recipient_name, message, reveal_at, recipient_email, recipient_phone, music, photo, msg_font)
+                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    slug, req.user.id, occasion, sender, recipient, message, revealAt, email || null, phone || null, music, photo, msgFont);
   const wishId = r.lastInsertRowid;
 
   const when = sendAt || nowIso();

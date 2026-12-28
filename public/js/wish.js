@@ -195,12 +195,12 @@ stage.onFrame((t, dt) => {
 // ---------- UI ----------
 if (wish) {
   $('#toName').textContent = wish.recipientName;
-  $('#fromLine').textContent = `${wish.senderName} has left a surprise gift for you`;
+  $('#fromLine').textContent = `${wish.senderName} sent you something 👀`;
   $('#occTitle').textContent = OCCASIONS[wish.occasion].title;
   $('#revealTo').textContent = wish.recipientName;
   $('#sign').textContent = `With love, ${wish.senderName}`;
   const back = $('#backBtn');
-  if (isPreview) { back.textContent = '🎁 Create this surprise'; back.href = `/create?occasion=${wish.occasion}`; }
+  if (isPreview) { back.textContent = 'make one like this ✨'; back.href = `/create?occasion=${wish.occasion}`; }
   else back.href = `/create?occasion=${wish.occasion}&to=${encodeURIComponent(wish.senderName)}`;
   startCountdown();
 }
@@ -267,6 +267,7 @@ function showMessage() {
   const parts = ['#occTitle', '#revealTo', '#msgCard'];
   if (wish.photo) { $('#photo').src = wish.photo; $('#photo').alt = wish.recipientName; $('#photoWrap').classList.remove('hidden'); parts.unshift('#photoWrap'); }
   parts.forEach((s, i) => setTimeout(() => $(s).classList.add('in'), i * 350));
+  $('#msgCard').classList.add('mf-' + (wish.msgFont || 'classic'));
   const text = wish.message, out = $('#msgText'); out.textContent = '';
   let i = 0;
   setTimeout(() => {

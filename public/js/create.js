@@ -12,7 +12,9 @@ const CAN_PICK = HAS_PICKER || IS_IOS;                                          
 const SONG_LANGS = [['tune', 'Default song'], ['telugu', 'Telugu'], ['tamil', 'Tamil'], ['english', 'English'], ['hindi', 'Hindi'], ['malayalam', 'Malayalam'], ['kannada', 'Kannada']];
 const BUILTIN_SONG = { birthday: 'Happy Birthday', newyear: 'Auld Lang Syne', valentine: 'Für Elise', anniversary: 'Canon in D', festival: 'a festive tune with tabla', special: 'Ode to Joy' };
 const SONG_QUERY = { birthday: 'birthday song', newyear: 'new year song', valentine: 'love song', anniversary: 'anniversary wedding song', festival: 'festival celebration song', special: 'celebration song' };
-let songLang = 'tune', photoData = null, songLen = 45, clipper = null;
+let songLang = 'tune', photoData = null, songLen = 45, clipper = null, msgFont = 'classic';
+// The 5 text styles Gen Z uses most (Instagram-story style)
+const MSG_FONTS = [['classic', 'Classic'], ['neon', 'Neon'], ['typewriter', 'Typewriter'], ['bubbly', 'Bubbly'], ['handwritten', 'Handwritten']];
 
 // ---------- live 3D preview ----------
 const stage = createStage($('#preview'), { theme: occasion, camPos: [0, 0.35, 4.6], target: [0, 0.15, 0] });
@@ -36,31 +38,34 @@ const toLocalInput = d => new Date(d.getTime() - d.getTimezoneOffset() * 60e3).t
 function renderForm() {
   const minDt = toLocalInput(new Date(Date.now() + 60e3));
   $('#formPanel').innerHTML = `
-  <h2>Create your surprise</h2>
-  <p class="sub">They'll get a link that opens a 3D animated gift.</p>
+  <h2>make it a moment ✨</h2>
+  <p class="sub">they get a link → a 3D gift unwraps on their screen 🎁</p>
   <form id="wishForm" novalidate>
-    <div class="field"><label>Occasion</label><div class="chips" id="chips">
+    <div class="field"><label>the occasion</label><div class="chips" id="chips">
       ${Object.entries(OCCASIONS).map(([k, o]) => `<button type="button" class="chip ${k === occasion ? 'on' : ''}" data-k="${k}">${esc(o.label)}</button>`).join('')}
     </div></div>
     <div class="row2">
-      <div class="field"><label for="senderName">Your name</label><input id="senderName" maxlength="40" required value="${esc(user?.name || '')}" placeholder="e.g. Vicky"></div>
-      <div class="field"><label for="recipientName">Their name</label><input id="recipientName" maxlength="40" required placeholder="e.g. Priya" value="${esc(params.get('to') || '')}"></div>
+      <div class="field"><label for="senderName">your name</label><input id="senderName" maxlength="40" required value="${esc(user?.name || '')}" placeholder="e.g. Vicky"></div>
+      <div class="field"><label for="recipientName">who's the lucky one?</label><input id="recipientName" maxlength="40" required placeholder="e.g. Priya" value="${esc(params.get('to') || '')}"></div>
     </div>
-    <div class="field"><label for="message">Your message</label>
-      <textarea id="message" maxlength="600">${esc(OCCASIONS[occasion].defaultMessage)}</textarea></div>
-    <div class="field"><label>Their photo (optional)</label>
+    <div class="field"><label for="message">say something nice 💬</label>
+      <textarea id="message" maxlength="600" class="mf-${msgFont}">${esc(OCCASIONS[occasion].defaultMessage)}</textarea>
+      <div class="chips font-chips" id="fontChips" style="margin-top:10px">
+        ${MSG_FONTS.map(([k, l]) => `<button type="button" class="chip mf-${k} ${k === msgFont ? 'on' : ''}" data-f="${k}">${l}</button>`).join('')}
+      </div></div>
+    <div class="field"><label>their pic (optional) 📸</label>
       <div class="photo-pick">
-        <label class="photo-drop" id="photoDrop" for="photoInput"><img id="photoImg" alt="" class="hidden"><span id="photoPh">📷<br>Add photo</span></label>
+        <label class="photo-drop" id="photoDrop" for="photoInput"><img id="photoImg" alt="" class="hidden"><span id="photoPh">📷<br>add pic</span></label>
         <input id="photoInput" type="file" accept="image/*" class="hidden">
-        <div><div class="hint">Shown in a gold frame when the gift opens. It's resized on your device before upload.</div>
+        <div><div class="hint">pops up in a glowing frame when they unwrap it ✨ (shrunk on your phone before upload)</div>
           <button type="button" class="btn ghost sm hidden" id="photoRemove" style="margin-top:8px">Remove photo</button></div>
       </div></div>
-    <div class="field"><label for="revealAt">Keep the gift locked until (optional)</label>
+    <div class="field"><label for="revealAt">lock it until… (optional) 🔒</label>
       <input type="datetime-local" id="revealAt" min="${minDt}">
       <div class="hint">If they open the link early, they'll see the gift with a live countdown, like midnight on New Year.</div></div>
 
     <fieldset>
-      <legend>Song 🎵</legend>
+      <legend>the soundtrack 🎧</legend>
       <div class="chips" id="langChips">
         ${SONG_LANGS.map(([k, l]) => `<button type="button" class="chip ${k === songLang ? 'on' : ''}" data-l="${k}">${l}</button>`).join('')}
       </div>
@@ -80,7 +85,7 @@ function renderForm() {
     </fieldset>
 
     <fieldset>
-      <legend>Deliver it</legend>
+      <legend>send it 🚀</legend>
       <div class="row2">
         <div class="field"><label for="recipientPhone">Their mobile number (WhatsApp / SMS)</label>
           <div class="with-btn"><input id="recipientPhone" type="tel" inputmode="tel" placeholder="+91 98765 43210" autocomplete="off">
@@ -107,7 +112,7 @@ function renderForm() {
     </fieldset>
 
     <div class="error" id="err"></div>
-    <button class="btn gold block" id="submitBtn" type="submit">🎁 Create surprise</button>
+    <button class="btn gold block" id="submitBtn" type="submit">drop the surprise 🎁</button>
   </form>`;
 
   document.querySelector('.pick-btn')?.addEventListener('click', pickContact);
@@ -119,6 +124,12 @@ function renderForm() {
   };
   $('#photoRemove').onclick = () => { photoData = null; showPhoto(); };
   showPhoto();
+  $('#fontChips').onclick = e => {
+    const b = e.target.closest('.chip'); if (!b) return;
+    msgFont = b.dataset.f;
+    document.querySelectorAll('#fontChips .chip').forEach(c => c.classList.toggle('on', c === b));
+    $('#message').className = 'mf-' + msgFont;
+  };
   $('#langChips').onclick = e => {
     const b = e.target.closest('.chip'); if (!b) return;
     songLang = b.dataset.l;
@@ -168,7 +179,7 @@ async function submit(e) {
     recipientPhone: v('recipientPhone'), recipientEmail: v('recipientEmail'),
     sendWhatsApp: $('#sendWhatsApp').checked, sendEmail: $('#sendEmail').checked, sendSms: $('#sendSms').checked,
     revealAt: iso('revealAt'),
-    songLang: songLang === 'tune' ? '' : songLang, songUrl: songLang === 'tune' ? '' : v('songUrl'), photo: photoData, songStart: v('songStart'), songLength: songLen,
+    songLang: songLang === 'tune' ? '' : songLang, songUrl: songLang === 'tune' ? '' : v('songUrl'), photo: photoData, msgFont, songStart: v('songStart'), songLength: songLen,
   };
   if (body.songLang && !body.songUrl) return ($('#err').textContent = 'Paste a YouTube song link, or choose "Default song".');
   if (mode === 'schedule') {
@@ -178,13 +189,13 @@ async function submit(e) {
   }
   $('#err').textContent = '';
   clipper?.pause();
-  const btn = $('#submitBtn'); btn.disabled = true; btn.textContent = 'Wrapping your gift…';
+  const btn = $('#submitBtn'); btn.disabled = true; btn.textContent = 'wrapping it up… 🎀';
   try {
     renderSuccess(await api('/api/wishes', { method: 'POST', body }));
   } catch (err) {
     if (err.status === 401) return location.replace('/login?next=' + encodeURIComponent(location.pathname + location.search));
     $('#err').textContent = err.message;
-    btn.disabled = false; btn.textContent = '🎁 Create surprise';
+    btn.disabled = false; btn.textContent = 'drop the surprise 🎁';
   }
 }
 
@@ -282,10 +293,10 @@ function renderSuccess(res) {
   $('#formPanel').innerHTML = `
     <div class="success">
       <div class="big">🎉</div>
-      <h2>Your surprise is ready!</h2>
-      <p class="sub">${lines ? (res.sendAt ? 'Everything is scheduled.' : 'We’re delivering it now.') : 'Choose how to send it.'}</p>
+      <h2>it's live 🎉</h2>
+      <p class="sub">${lines ? (res.sendAt ? 'all scheduled, we got you ⏰' : 'sending it now 🚀') : 'now send it their way 👇'}</p>
       ${lines ? `<ul class="sched-list">${lines}</ul>` : ''}
-      <p class="share-title">${lines ? 'Also share it yourself' : `Send it to ${esc(res.wish.recipientName)}`}</p>
+      <p class="share-title">${lines ? 'or share it yourself' : `send it to ${esc(res.wish.recipientName)}`}</p>
       <div class="share-grid">
         <a class="share-tile wa" target="_blank" rel="noopener" href="${esc(res.links.whatsapp)}"><span>💬</span>WhatsApp</a>
         <a class="share-tile gm" ${IS_PHONE ? '' : 'target="_blank" rel="noopener"'} href="${esc(IS_PHONE ? res.links.mailto : res.links.gmail)}"><span>✉️</span>Email</a>

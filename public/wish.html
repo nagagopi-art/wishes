@@ -3,10 +3,10 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#14040a">
+<meta name="theme-color" content="#09090f">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,600&family=Noto+Sans:wght@400;600;700&family=Playfair+Display:wght@800&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Unbounded:wght@500;700;800;900&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Pacifico&family=Special+Elite&family=Fredoka:wght@500;600&family=Caveat:wght@600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/css/style.css">
 <script async src="/vendor/esms/es-module-shims.js"></script>
 <script type="importmap">{"imports":{"three":"/vendor/three/build/three.module.js","three/addons/":"/vendor/three/examples/jsm/"}}</script>
@@ -26,7 +26,7 @@
     <div><b id="cdD">0</b><span>Days</span></div><div><b id="cdH">00</b><span>Hours</span></div>
     <div><b id="cdM">00</b><span>Minutes</span></div><div><b id="cdS">00</b><span>Seconds</span></div>
   </div>
-  <button class="btn gold open-btn hidden" id="openBtn">🎁 Tap to open your gift</button>
+  <button class="btn gold open-btn hidden" id="openBtn">🎁 tap to unwrap</button>
 </div>
 
 <div class="vignette" aria-hidden="true"></div>
@@ -40,8 +40,8 @@
   <div class="msg-card fade-up" id="msgCard"><span id="msgText"></span><span class="caret"></span></div>
   <div class="sign fade-up" id="sign"></div>
   <div class="btns fade-up" id="btns">
-    <button class="btn ghost" id="replayBtn">↺ Replay</button>
-    <a class="btn gold" id="backBtn" href="/create">💌 Send a surprise back</a>
+    <button class="btn ghost" id="replayBtn">↺ replay</button>
+    <a class="btn gold" id="backBtn" href="/create">send one back 💌</a>
   </div>
 </div>
 <div class="notfound hidden" id="notFound"><div><h1>Surprise not found</h1><p>This link may be wrong or the surprise was deleted.</p><a class="btn gold" href="/">Create your own</a></div></div>

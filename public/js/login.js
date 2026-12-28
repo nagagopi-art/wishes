@@ -13,8 +13,8 @@ function render() {
       <button class="btn sm ${tab === 'login' ? 'gold' : 'ghost'}" data-t="login">Login</button>
       <button class="btn sm ${tab === 'register' ? 'gold' : 'ghost'}" data-t="register">Create account</button>
     </div>
-    <h2>${tab === 'login' ? 'Welcome back' : 'Join Surprise Wishes'}</h2>
-    <p class="sub">${fromCreate ? 'Log in or create a free account to send a surprise.' : tab === 'login' ? 'Log in to create, track and schedule your surprises.' : 'Free forever. Create surprises, track opens and schedule messages.'}</p>
+    <h2>${tab === 'login' ? 'welcome back 👋' : 'join the fun ✨'}</h2>
+    <p class="sub">${fromCreate ? 'log in or make a free account to send your surprise 🎁' : tab === 'login' ? 'your surprises are waiting 💌' : 'free forever. make surprises, see who opened them, schedule drops.'}</p>
     <form id="f">
       ${tab === 'register' ? '<div class="field"><label for="name">Your name</label><input id="name" autocomplete="name" required></div>' : ''}
       <div class="field"><label for="email">Email</label><input id="email" type="email" autocomplete="email" required></div>
