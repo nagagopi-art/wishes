@@ -40,6 +40,8 @@ function newSlug() {
 function normalizePhone(p) {
   let d = String(p || '').replace(/\D/g, '');
   if (!d) return '';
+  if (d.startsWith('00')) d = d.slice(2);                         // 0091 98765 43210 -> international
+  else if (d.length === 11 && d[0] === '0') d = d.slice(1);       // 098765 43210 -> trunk 0 dropped
   if (d.length === 10) d = DEFAULT_CC + d;      // local number -> add default country code
   return d.length >= 8 && d.length <= 15 ? d : null;
 }
