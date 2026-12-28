@@ -98,6 +98,19 @@ legend { padding: 0 6px; font-weight: 700; font-size: 14px; color: var(--gold); 
 .self-share summary { cursor: pointer; }
 .seg button:disabled { opacity: .4; cursor: not-allowed; }
 
+/* share options on the success screen */
+.share-title { margin: 18px 0 10px; font-weight: 700; color: var(--gold); }
+.share-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
+@media (max-width: 480px) { .share-grid { grid-template-columns: repeat(2, 1fr); } }
+.share-tile { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 14px 6px; border-radius: 16px; border: 1px solid #ffffff1f;
+  background: #0d0206; color: var(--text); text-decoration: none; font: 700 14px var(--sans); cursor: pointer; transition: transform .15s, background .2s; }
+.share-tile span { font-size: 26px; line-height: 1; }
+.share-tile:hover { transform: translateY(-2px); }
+.share-tile.wa { background: #25d36622; border-color: #25d36666; }
+.share-tile.gm { background: #ea433522; border-color: #ea433566; }
+.share-tile.sms { background: #3b82f622; border-color: #3b82f666; }
+.share-tile.link { background: #f3c46b22; border-color: #f3c46b66; }
+
 /* auth */
 .auth-box { max-width: 420px; margin: 40px auto; }
 .tabs { display: flex; gap: 6px; margin-bottom: 18px; }

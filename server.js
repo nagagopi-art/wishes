@@ -72,6 +72,8 @@ function shareLinks(wish, url) {
     sms: `sms:${wish.recipient_phone ? '+' + wish.recipient_phone : ''}?&body=${encodeURIComponent(smsText(wish, url))}`,
     gmail: `https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(wish.recipient_email || '')}` +
       `&su=${encodeURIComponent(subject)}&body=${encodeURIComponent(text)}`,
+    // mailto: opens the phone's default mail app (Gmail app on Android, Mail/Gmail on iPhone)
+    mailto: `mailto:${encodeURIComponent(wish.recipient_email || '')}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(text)}`,
     shareText: text,
   };
 }

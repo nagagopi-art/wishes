@@ -123,6 +123,7 @@ function channelBox(id, name, enabled) {
 }
 const anyAuto = () => config.emailEnabled || config.whatsappEnabled || config.smsEnabled;
 
+const IS_PHONE = matchMedia('(pointer: coarse)').matches;
 const fmt = iso => new Date(iso).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 
 function renderSuccess(res) {
@@ -137,17 +138,15 @@ function renderSuccess(res) {
     <div class="success">
       <div class="big">🎉</div>
       <h2>Your surprise is ready!</h2>
-      <p class="sub">${lines ? (res.sendAt ? 'Everything is scheduled.' : 'We’re delivering it now.') : 'Copy the link below to share it.'}</p>
+      <p class="sub">${lines ? (res.sendAt ? 'Everything is scheduled.' : 'We’re delivering it now.') : 'Choose how to send it.'}</p>
       ${lines ? `<ul class="sched-list">${lines}</ul>` : ''}
-      <details class="self-share">
-        <summary>Or share it yourself from your own phone</summary>
-        <div class="share-row">
-          ${navigator.share ? '<button class="btn gold sm" id="nativeShare">📤 Share…</button>' : ''}
-          <a class="btn wa sm" target="_blank" rel="noopener" href="${esc(res.links.whatsapp)}">💬 My WhatsApp</a>
-          <a class="btn ghost sm" href="${esc(res.links.sms)}">📱 My SMS</a>
-          <a class="btn gm sm" target="_blank" rel="noopener" href="${esc(res.links.gmail)}">✉️ My Gmail</a>
-        </div>
-      </details>
+      <p class="share-title">${lines ? 'Also share it yourself' : `Send it to ${esc(res.wish.recipientName)}`}</p>
+      <div class="share-grid">
+        <a class="share-tile wa" target="_blank" rel="noopener" href="${esc(res.links.whatsapp)}"><span>💬</span>WhatsApp</a>
+        <a class="share-tile gm" ${IS_PHONE ? '' : 'target="_blank" rel="noopener"'} href="${esc(IS_PHONE ? res.links.mailto : res.links.gmail)}"><span>✉️</span>Email</a>
+        <a class="share-tile sms" href="${esc(res.links.sms)}"><span>📱</span>SMS</a>
+        <button class="share-tile link" id="shareLink" type="button"><span>🔗</span>Share link</button>
+      </div>
       <div class="linkbox"><input id="link" readonly value="${esc(res.url)}"><button class="btn ghost sm" id="copyBtn">Copy</button></div>
       <div class="share-row">
         <a class="btn ghost sm" href="${esc(res.url)}" target="_blank">👀 Preview</a>
@@ -156,12 +155,16 @@ function renderSuccess(res) {
       </div>
       ${user ? '' : '<p class="hint"><a href="/login">Create a free account</a> to see when they open it and to schedule messages.</p>'}
     </div>`;
-  $('#nativeShare')?.addEventListener('click', () =>
-    navigator.share({ title: 'A surprise for you 🎁', text: res.links.shareText.replace(res.url, '').trim(), url: res.url }).catch(() => {}));
-  $('#copyBtn').onclick = async () => {
-    try { await navigator.clipboard.writeText(res.url); toast('Link copied!'); }
-    catch { $('#link').select(); document.execCommand('copy'); toast('Link copied!'); }
+  const copy = async () => {
+    try { await navigator.clipboard.writeText(res.url); }
+    catch { $('#link').select(); document.execCommand('copy'); }
+    toast('Link copied!');
   };
+  // Phone share sheet (WhatsApp, Instagram, Telegram, Messages…) where supported, otherwise copy the link
+  $('#shareLink').onclick = () => navigator.share
+    ? navigator.share({ title: 'A surprise for you 🎁', text: res.links.shareText.replace(res.url, '').trim(), url: res.url }).catch(() => {})
+    : copy();
+  $('#copyBtn').onclick = copy;
 }
 
 (async () => {
