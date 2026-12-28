@@ -403,3 +403,6 @@ textarea.mf-handwritten { font-size: 22px; }
 .field label.check, .field label.photo-drop { text-transform: none; letter-spacing: 0; }
 .field label.check { font-size: 14px; font-weight: 600; color: var(--text); }
 .field label.photo-drop { font-size: 12px; font-weight: 700; color: #cfc2ff; }
+.label-row { display: flex !important; align-items: center; justify-content: space-between; gap: 8px; }
+.shuffle-btn { border: 1.5px solid #3df5ff66; background: #3df5ff14; color: var(--cyan); border-radius: 999px; padding: 4px 10px; font: 800 11px var(--sans); letter-spacing: .02em; text-transform: none; cursor: pointer; }
+.shuffle-btn:active { transform: scale(.95); }

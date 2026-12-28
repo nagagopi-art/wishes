@@ -13,7 +13,7 @@ import { Reflector } from 'three/addons/objects/Reflector.js';
 import { BG_GLSL, bgParams } from './bg-shader.js';
 
 export const THEMES = {
-  gift:        { glow: '#7a0c26', edge: '#120207', rim: '#ff7a9a', spark: '#ffc9a0', confetti: ['#ffd36b', '#ff4d6d', '#ffffff', '#f7a1c4'] },
+  gift:        { glow: '#4c1d95', edge: '#05031a', rim: '#c084fc', spark: '#ffc9a0', confetti: ['#ffd36b', '#ff4d6d', '#ffffff', '#f7a1c4'] },
   newyear:     { glow: '#7a1414', edge: '#120304', rim: '#ffb060', spark: '#ffd27a', confetti: ['#ffd36b', '#f29b38', '#ffffff', '#e0453a'] },
   valentine:   { glow: '#86104a', edge: '#16030c', rim: '#ff5c9a', spark: '#ffb3cf', confetti: ['#ff3b6b', '#ff9ebd', '#ffffff', '#c2003b'] },
   birthday:    { glow: '#0d6278', edge: '#03151b', rim: '#62e3ff', spark: '#c9f6ff', confetti: ['#ffd36b', '#ff6fa5', '#62e3ff', '#9bff8a', '#ffffff'] },
@@ -215,33 +215,74 @@ function normalize(inner, size = 1.6, idle = 'sway') {
 }
 
 // ---------- gift box ----------
+// Holographic foil texture: diagonal rainbow bands with soft light streaks (scrolled over time for shimmer)
+function holoTexture() {
+  const c = document.createElement('canvas'); c.width = c.height = 512;
+  const g = c.getContext('2d');
+  const grd = g.createLinearGradient(0, 0, 512, 512);
+  const cols = ['#ff4fd8', '#a78bfa', '#3df5ff', '#c6ff3d', '#ffd36b', '#ff4fd8'];
+  for (let k = 0; k < 2; k++) cols.forEach((col, i) => grd.addColorStop(Math.min(1, (k + i / (cols.length - 1)) / 2), col));
+  g.fillStyle = grd; g.fillRect(0, 0, 512, 512);
+  g.globalCompositeOperation = 'screen';
+  for (let i = 0; i < 7; i++) {                       // glossy streaks
+    const x = (i / 7) * 640 - 64, sg = g.createLinearGradient(x, 0, x + 70, 0);
+    sg.addColorStop(0, 'rgba(255,255,255,0)'); sg.addColorStop(0.5, `rgba(255,255,255,${0.12 + (i % 3) * 0.08})`); sg.addColorStop(1, 'rgba(255,255,255,0)');
+    g.save(); g.translate(256, 256); g.rotate(-0.6); g.translate(-256, -256); g.fillStyle = sg; g.fillRect(x, -200, 70, 912); g.restore();
+  }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  return t;
+}
+
+// Glowing neon tubes along the 12 edges of a box (origin at the bottom centre)
+function neonEdges(w, h, d, mat, r = 0.016) {
+  const grp = new THREE.Group(), seg = (len, axis, x, y, z) => {
+    const m = new THREE.Mesh(new THREE.CylinderGeometry(r, r, len, 8), mat);
+    if (axis === 'x') m.rotation.z = Math.PI / 2; if (axis === 'z') m.rotation.x = Math.PI / 2;
+    m.position.set(x, y, z); grp.add(m);
+  };
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) seg(h, 'y', sx * w / 2, h / 2, sz * d / 2);
+  for (const y of [0, h]) for (const sz of [-1, 1]) seg(w, 'x', 0, y, sz * d / 2);
+  for (const y of [0, h]) for (const sx of [-1, 1]) seg(d, 'z', sx * w / 2, y, 0);
+  return grp;
+}
+
+// Neon holographic gift box: holo-foil wrapping, glowing neon edges, lime ribbon, hot-pink bow
 export function buildGiftBox() {
   const g = new THREE.Group();
   const W = 1.5, H = 1.3;
-  const red = () => phys({ color: 0x7a0414, roughness: 0.32, clearcoat: 1, clearcoatRoughness: 0.1, sheen: 0.25, sheenColor: new THREE.Color(0xc0203a) });
-  const ribbon = () => phys({ color: 0xd9a27c, metalness: 0.9, roughness: 0.3, clearcoat: 0.7 });
+  const holoTex = holoTexture();
+  const holo = () => phys({
+    color: 0xffffff, map: holoTex, metalness: 0.72, roughness: 0.16, clearcoat: 1, clearcoatRoughness: 0.05,
+    iridescence: 1, iridescenceIOR: 1.7, iridescenceThicknessRange: [180, 820], envMapIntensity: 1.25,
+    emissive: 0xffffff, emissiveMap: holoTex, emissiveIntensity: 0.14,
+  });
+  const ribbon = () => new THREE.MeshStandardMaterial({ color: 0xc6ff3d, emissive: 0xb6f52a, emissiveIntensity: 0.55, roughness: 0.35, metalness: 0.2 });
+  const bowMat = () => new THREE.MeshStandardMaterial({ color: 0xff4fd8, emissive: 0xff3fd0, emissiveIntensity: 1.25, roughness: 0.3, metalness: 0.2 });
+  const neon = () => new THREE.MeshBasicMaterial({ color: new THREE.Color(3, 0.6, 2.6) });   // >1 so the bloom makes it glow
 
-  const bodyMat = red(), bodyRib = ribbon();
+  const bodyMat = holo(), bodyRib = ribbon(), bodyNeon = neon();
   const body = new THREE.Group();
   const box = new THREE.Mesh(new RoundedBoxGeometry(W, H, W, 5, 0.05), bodyMat); box.position.y = H / 2; body.add(box);
-  const r1 = new THREE.Mesh(new THREE.BoxGeometry(W + 0.012, H - 0.02, 0.24), bodyRib); r1.position.y = H / 2; body.add(r1);
-  const r2 = new THREE.Mesh(new THREE.BoxGeometry(0.24, H - 0.02, W + 0.012), bodyRib); r2.position.y = H / 2; body.add(r2);
+  const r1 = new THREE.Mesh(new THREE.BoxGeometry(W + 0.012, H - 0.02, 0.22), bodyRib); r1.position.y = H / 2; body.add(r1);
+  const r2 = new THREE.Mesh(new THREE.BoxGeometry(0.22, H - 0.02, W + 0.012), bodyRib); r2.position.y = H / 2; body.add(r2);
+  body.add(neonEdges(W + 0.01, H, W + 0.01, bodyNeon));
   g.add(body);
 
   // Lid has its own materials so it can fade out independently
-  const lidMat = red(), lidRib = ribbon();
-  [lidMat, lidRib].forEach(m => (m.transparent = true));
+  const lidMat = holo(), lidRib = ribbon(), lidBow = bowMat(), lidNeon = neon();
+  [lidMat, lidRib, lidBow, lidNeon].forEach(m => (m.transparent = true));
   const lid = new THREE.Group(); lid.position.y = H;
   const LW = W + 0.1, LH = 0.3;
   const lidBox = new THREE.Mesh(new RoundedBoxGeometry(LW, LH, LW, 5, 0.05), lidMat); lidBox.position.y = LH / 2 - 0.04; lid.add(lidBox);
-  const l1 = new THREE.Mesh(new THREE.BoxGeometry(LW + 0.012, LH + 0.012, 0.24), lidRib); l1.position.y = LH / 2 - 0.04; lid.add(l1);
-  const l2 = new THREE.Mesh(new THREE.BoxGeometry(0.24, LH + 0.012, LW + 0.012), lidRib); l2.position.y = LH / 2 - 0.04; lid.add(l2);
+  const l1 = new THREE.Mesh(new THREE.BoxGeometry(LW + 0.012, LH + 0.012, 0.22), lidRib); l1.position.y = LH / 2 - 0.04; lid.add(l1);
+  const l2 = new THREE.Mesh(new THREE.BoxGeometry(0.22, LH + 0.012, LW + 0.012), lidRib); l2.position.y = LH / 2 - 0.04; lid.add(l2);
+  const lidEdges = neonEdges(LW + 0.01, LH, LW + 0.01, lidNeon); lidEdges.position.y = -0.04; lid.add(lidEdges);
 
-  // Bow: four flattened satin loops + knot + tails
+  // Bow: four flattened neon loops + knot + tails
   const bow = new THREE.Group(); bow.position.y = LH - 0.02;
   const loopGeo = new THREE.TorusGeometry(0.3, 0.07, 20, 64);
   for (let i = 0; i < 4; i++) {
-    const loop = new THREE.Mesh(loopGeo, lidRib);
+    const loop = new THREE.Mesh(loopGeo, lidBow);
     const side = i % 2 ? 1 : -1, big = i < 2;
     loop.scale.set(big ? 1 : 0.8, big ? 0.72 : 0.6, 0.35);
     const pivot = new THREE.Group(); pivot.rotation.y = big ? 0.35 : Math.PI / 2 + 0.35; bow.add(pivot);
@@ -249,15 +290,24 @@ export function buildGiftBox() {
     loop.rotation.z = side * (big ? -0.55 : -0.7);
     pivot.add(loop);
   }
-  const knot = new THREE.Mesh(new THREE.SphereGeometry(0.11, 32, 16), lidRib); knot.scale.set(1.1, 0.8, 1); knot.position.y = 0.06; bow.add(knot);
+  const knot = new THREE.Mesh(new THREE.SphereGeometry(0.11, 32, 16), lidBow); knot.scale.set(1.1, 0.8, 1); knot.position.y = 0.06; bow.add(knot);
   for (const s of [-1, 1]) {
-    const tail = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.02, 0.55), lidRib);
+    const tail = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.02, 0.55), lidBow);
     tail.position.set(s * 0.16, 0.01, 0.22); tail.rotation.set(0.1, s * 0.5, 0); bow.add(tail);
   }
   lid.add(bow);
   g.add(lid);
 
-  g.userData = { lid, body, H, lidMats: [lidMat, lidRib], bodyMats: [bodyMat, bodyRib], height: H + LH + 0.5 };
+  // Shimmer: the holo foil slides, and the neon edges cycle through pink -> violet -> cyan -> lime
+  const hsl = new THREE.Color();
+  const update = t => {
+    holoTex.offset.set(t * 0.05, t * 0.03);
+    const glow = 2.6 + 0.5 * Math.sin(t * 3);
+    hsl.setHSL((0.86 + t * 0.06) % 1, 1, 0.5); bodyNeon.color.copy(hsl).multiplyScalar(glow);
+    hsl.setHSL((0.86 + t * 0.06 + 0.33) % 1, 1, 0.5); lidNeon.color.copy(hsl).multiplyScalar(glow);
+  };
+
+  g.userData = { lid, body, H, lidMats: [lidMat, lidRib, lidBow, lidNeon], bodyMats: [bodyMat, bodyRib, bodyNeon], height: H + LH + 0.5, update };
   return g;
 }
 

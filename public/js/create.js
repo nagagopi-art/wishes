@@ -1,4 +1,4 @@
-import { renderHeader, OCCASIONS, api, esc, toast, $ } from './common.js';
+import { renderHeader, OCCASIONS, QUOTES, api, esc, toast, $ } from './common.js';
 import { createClipper, youTubeId, fmtTime } from './clipper.js';
 import { createStage, buildOccasionObject, makeSparkles, THEMES } from './scenes.js';
 
@@ -48,7 +48,7 @@ function renderForm() {
       <div class="field"><label for="senderName">your name</label><input id="senderName" maxlength="40" required value="${esc(user?.name || '')}" placeholder="e.g. Vicky"></div>
       <div class="field"><label for="recipientName">who's the lucky one?</label><input id="recipientName" maxlength="40" required placeholder="e.g. Priya" value="${esc(params.get('to') || '')}"></div>
     </div>
-    <div class="field"><label for="message">say something nice 💬</label>
+    <div class="field"><label for="message" class="label-row">say something nice 💬 <button type="button" class="shuffle-btn" id="shuffleQuote">🎲 new quote</button></label>
       <textarea id="message" maxlength="600" class="mf-${msgFont}">${esc(OCCASIONS[occasion].defaultMessage)}</textarea>
       <div class="chips font-chips" id="fontChips" style="margin-top:10px">
         ${MSG_FONTS.map(([k, l]) => `<button type="button" class="chip mf-${k} ${k === msgFont ? 'on' : ''}" data-f="${k}">${l}</button>`).join('')}
@@ -124,6 +124,11 @@ function renderForm() {
   };
   $('#photoRemove').onclick = () => { photoData = null; showPhoto(); };
   showPhoto();
+  $('#shuffleQuote').onclick = e => {                     // next Gen Z quote for this occasion
+    e.preventDefault();
+    const list = QUOTES[occasion], msg = $('#message');
+    msg.value = list[(list.indexOf(msg.value) + 1) % list.length];
+  };
   $('#fontChips').onclick = e => {
     const b = e.target.closest('.chip'); if (!b) return;
     msgFont = b.dataset.f;
@@ -154,10 +159,10 @@ function renderForm() {
   $('#songUrl').addEventListener('change', onLink);
   $('#chips').onclick = e => {
     const b = e.target.closest('.chip'); if (!b) return;
-    const prevDefault = OCCASIONS[occasion].defaultMessage;
+    const prevQuotes = QUOTES[occasion];
     occasion = b.dataset.k;
     document.querySelectorAll('.chip').forEach(c => c.classList.toggle('on', c === b));
-    const msg = $('#message'); if (!msg.value.trim() || msg.value === prevDefault) msg.value = OCCASIONS[occasion].defaultMessage;
+    const msg = $('#message'); if (!msg.value.trim() || prevQuotes.includes(msg.value)) msg.value = QUOTES[occasion][0];   // keep their own text
     history.replaceState(null, '', `?occasion=${occasion}`);
     showPreview(occasion); updateSong();
   };

@@ -117,6 +117,7 @@ stage.onFrame((t, dt) => {
   sparkles.userData.update(t, dt);
   confetti.update(dt);
   celebration?.update(t, dt);
+  gift.userData.update?.(t);
 
   if (state === 'idle') {
     gift.rotation.y = Math.sin(t * 0.6) * 0.35 - 0.3;

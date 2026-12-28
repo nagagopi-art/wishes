@@ -1,11 +1,57 @@
 // Shared helpers: API calls, header with login state, toasts, occasion metadata.
 export const OCCASIONS = {
-  newyear:     { label: 'New Year',        title: 'Happy New Year',          defaultMessage: 'May the new year bring you endless joy, good health and dreams come true. Happy New Year!' },
-  valentine:   { label: "Valentine’s Day", title: 'Happy Valentine’s Day',   defaultMessage: "Every moment with you is my favourite. Happy Valentine's Day, my love!" },
-  birthday:    { label: 'Birthday',        title: 'Happy Birthday',          defaultMessage: 'Wishing you a day as wonderful as you are. Happy Birthday! Have the best year ever.' },
-  anniversary: { label: 'Anniversary',     title: 'Happy Anniversary',       defaultMessage: "Here's to love, laughter and happily ever after. Happy Anniversary!" },
-  festival:    { label: 'Festival',        title: 'Festive Greetings',       defaultMessage: 'May this festival fill your home with light, happiness and prosperity.' },
-  special:     { label: 'Special',         title: 'Just for You',            defaultMessage: 'You are truly special to me. This little surprise is just for you!' },
+  newyear:     { label: 'New Year',        title: 'Happy New Year',          defaultMessage: "new year, same iconic you ✨ 2027 better be ready for your glow up. happy new year!" },
+  valentine:   { label: "Valentine’s Day", title: 'Happy Valentine’s Day',   defaultMessage: "you're my favourite notification 💌 happy valentine's day!" },
+  birthday:    { label: 'Birthday',        title: 'Happy Birthday',          defaultMessage: "happy birthday to the main character 🎂✨ this year is literally yours, no cap." },
+  anniversary: { label: 'Anniversary',     title: 'Happy Anniversary',       defaultMessage: "another year of us being the moment 💍✨ happy anniversary, love." },
+  festival:    { label: 'Festival',        title: 'Festive Greetings',       defaultMessage: "sending lit vibes your way ✨🪔 may this festival bring you all the W's." },
+  special:     { label: 'Special',         title: 'Just for You',            defaultMessage: "just a lil reminder that you're literally the best 💖" },
+};
+
+// Gen Z quotes per occasion (the first one is the default; the create page can shuffle through them)
+export const QUOTES = {
+ "newyear": [
+  "new year, same iconic you ✨ 2027 better be ready for your glow up. happy new year!",
+  "manifesting a year full of W's, good vibes and zero L's for you 🙏🎆",
+  "this year we're romanticizing our lives 💫 happy new year bestie!",
+  "new year, new era 🦋 may it be your most main-character year yet.",
+  "leaving the drama in the old year and only taking the vibes 😌🎉 happy new year!"
+ ],
+ "valentine": [
+  "you're my favourite notification 💌 happy valentine's day!",
+  "not me catching feelings for you all over again 🥺💘 happy valentine's!",
+  "you + me = a whole vibe 💕 happy valentine's day, babe.",
+  "real ones know you're the best part of my day, every day 💖",
+  "lowkey obsessed with you, highkey grateful 🫶 happy valentine's!"
+ ],
+ "birthday": [
+  "happy birthday to the main character 🎂✨ this year is literally yours, no cap.",
+  "another year of you being iconic 💅 hope your day slaps as hard as you do. hbd bestie!",
+  "it's your birthday, so you're legally allowed to be extra today 🥳 love you fr fr.",
+  "hbd!! you're not getting older, you're leveling up 🎮🎉",
+  "sending cake, good vibes and zero drama your way today 🎂💖"
+ ],
+ "anniversary": [
+  "another year of us being the moment 💍✨ happy anniversary, love.",
+  "still obsessed with you, no cap 🥹 happy anniversary!",
+  "we've been through it all and we're still each other's person 💞",
+  "couple goals? that's literally us 😌💕 happy anniversary!",
+  "you're my forever plus one 🫶 here's to us, happy anniversary!"
+ ],
+ "festival": [
+  "sending lit vibes your way ✨🪔 may this festival bring you all the W's.",
+  "good food, good fam, good vibes only 🎉 happy festival!",
+  "may your home glow brighter than your screen time 💡😂 festive wishes!",
+  "this festival, manifest joy, money and main-character energy 💫",
+  "wishing you peace, sweets and a camera roll full of memories 📸🎊"
+ ],
+ "special": [
+  "just a lil reminder that you're literally the best 💖",
+  "you deserve the world, so here's a tiny surprise for now 🎁✨",
+  "no reason, just felt like making your day 🥹💫",
+  "you're that one person who makes everything better, fr 💕",
+  "if no one told you today: you're a whole vibe and i appreciate you 🫶"
+ ]
 };
 
 export async function api(path, { method = 'GET', body } = {}) {

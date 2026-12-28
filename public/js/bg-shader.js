@@ -5,7 +5,7 @@
 
 // Colours are sRGB hex; amounts are 0..1. sweep = how lively the spotlights move (party = high).
 export const BG_THEMES = {
-  gift:        { name: 'Velvet Red',      top: '#0c0206', horizon: '#3d0818', glow: '#8a1030', b1: '#ffcf86', b2: '#ff6b8b', b3: '#ffe9c9', ray: '#ff9a7a', neb: '#5a0a22', bokeh: 0.45, rays: 0.18, stars: 0.25, nebula: 0.35, heart: 0, sweep: 0.1 },
+  gift:        { name: 'Neon Night',      top: '#05031a', horizon: '#250b52', glow: '#7c3aed', b1: '#ff4fd8', b2: '#3df5ff', b3: '#c6ff3d', ray: '#c084fc', neb: '#3b0f7a', bokeh: 0.55, rays: 0.3, stars: 0.4, nebula: 0.6, heart: 0, sweep: 0.2 },
   newyear:     { name: 'Midnight Sky',    top: '#01030d', horizon: '#0e1348', glow: '#3b4fc4', b1: '#ffd36b', b2: '#dfe6ff', b3: '#ff9b4a', ray: '#ffcf8a', neb: '#3a1c7a', bokeh: 0.7,  rays: 0.25, stars: 1.0,  nebula: 0.8,  heart: 0, sweep: 0.15 },
   valentine:   { name: 'Rose Night',      top: '#0e0107', horizon: '#560622', glow: '#e01f5e', b1: '#ff4d7e', b2: '#ffb3c9', b3: '#ff1f4f', ray: '#ff7aa2', neb: '#7a0b33', bokeh: 1.0,  rays: 0.4,  stars: 0.25, nebula: 0.5,  heart: 1, sweep: 0.12 },
   birthday:    { name: 'Party Lights',    top: '#05031a', horizon: '#1f0c55', glow: '#13a6d8', b1: '#ff5fb0', b2: '#5fe4ff', b3: '#ffd36b', ray: '#9fd8ff', neb: '#3a1080', bokeh: 1.0,  rays: 0.85, stars: 0.35, nebula: 0.45, heart: 0, sweep: 0.9 },
