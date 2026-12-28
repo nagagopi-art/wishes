@@ -26,6 +26,8 @@ if (isPreview) {
   }
 }
 
+if (wish) document.body.dataset.occ = wish.occasion;   // occasion-coloured buttons
+
 // ---------- scene ----------
 const BASE_Z = 7.4;
 const stage = createStage($('#stage'), { theme: 'gift', reflector: true, camPos: [0, 1.5, BASE_Z], target: [0, 0.2, 0] });

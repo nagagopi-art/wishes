@@ -8,7 +8,7 @@ const PLAY = '<svg width="14" height="14" viewBox="0 0 14 14"><path d="M3 1.5v11
 
 for (const [key, occ] of Object.entries(OCCASIONS)) {
   const card = document.createElement('a');
-  card.className = 'occ-card'; card.href = `/create?occasion=${key}`;
+  card.className = 'occ-card'; card.dataset.occ = key; card.href = `/create?occasion=${key}`;
   card.innerHTML = `<canvas></canvas><div class="loading">Loading…</div>
     <span class="play" title="Watch the animation" role="button" aria-label="Preview ${esc(occ.label)}">${PLAY}</span>
     <div class="label">${esc(occ.label)}</div>`;

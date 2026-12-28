@@ -37,9 +37,8 @@ async function load() {
         ${w.messages.length ? `<div class="msgs">${w.messages.map(m => msgRow(m, w)).join('')}</div>` : ''}
       </div>
       <div class="actions">
-        <a class="btn wa sm" target="_blank" rel="noopener" href="${esc(w.links.whatsapp)}">WhatsApp</a>
-        <a class="btn gm sm" target="_blank" rel="noopener" href="${esc(w.links.gmail)}">Gmail</a>
-        <button class="btn ghost sm" data-copy="${esc(w.url)}">Copy link</button>
+        ${w.recipientPhone ? `<a class="btn wa sm" target="_blank" rel="noopener" href="${esc(w.links.whatsapp)}">WhatsApp</a>` : ''}
+        ${w.recipientEmail ? `<a class="btn gm sm" target="_blank" rel="noopener" href="${esc(w.links.gmail)}">Gmail</a>` : ''}
         <a class="btn ghost sm" href="${esc(w.url)}" target="_blank">View</a>
         <button class="btn ghost sm" data-del="${esc(w.slug)}">Delete</button>
       </div>

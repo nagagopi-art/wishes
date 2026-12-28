@@ -17,6 +17,7 @@ let songLang = 'tune', photoData = null, songLen = 45, clipper = null, msgFont =
 const MSG_FONTS = [['classic', 'Classic'], ['neon', 'Neon'], ['typewriter', 'Typewriter'], ['bubbly', 'Bubbly'], ['handwritten', 'Handwritten']];
 
 // ---------- live 3D preview ----------
+document.body.dataset.occ = occasion;   // occasion-coloured buttons
 const stage = createStage($('#preview'), { theme: occasion, camPos: [0, 0.35, 4.6], target: [0, 0.15, 0] });
 const sparkles = makeSparkles({ count: 120, color: THEMES[occasion].spark, area: [6, 4, 3], size: 0.05, center: [0, 0, -1] });
 stage.scene.add(sparkles); stage.onFrame(sparkles.userData.update);
@@ -86,6 +87,7 @@ function renderForm() {
 
     <fieldset>
       <legend>send it 🚀</legend>
+      <p class="hint need-one">add their WhatsApp number <b>or</b> email — at least one is needed, so it goes only to them 🔒</p>
       <div class="row2">
         <div class="field"><label for="recipientPhone">Their mobile number (WhatsApp / SMS)</label>
           <div class="with-btn"><input id="recipientPhone" type="tel" inputmode="tel" placeholder="+91 98765 43210" autocomplete="off">
@@ -161,6 +163,7 @@ function renderForm() {
     const b = e.target.closest('.chip'); if (!b) return;
     const prevQuotes = QUOTES[occasion];
     occasion = b.dataset.k;
+    document.body.dataset.occ = occasion;
     document.querySelectorAll('.chip').forEach(c => c.classList.toggle('on', c === b));
     const msg = $('#message'); if (!msg.value.trim() || prevQuotes.includes(msg.value)) msg.value = QUOTES[occasion][0];   // keep their own text
     history.replaceState(null, '', `?occasion=${occasion}`);
@@ -186,6 +189,10 @@ async function submit(e) {
     revealAt: iso('revealAt'),
     songLang: songLang === 'tune' ? '' : songLang, songUrl: songLang === 'tune' ? '' : v('songUrl'), photo: photoData, msgFont, songStart: v('songStart'), songLength: songLen,
   };
+  if (!body.recipientPhone && !body.recipientEmail) {
+    $('#err').textContent = 'Add their WhatsApp number or email, so the surprise reaches only them.';
+    $('#recipientPhone').focus(); $('#recipientPhone').scrollIntoView({ block: 'center', behavior: 'smooth' }); return;
+  }
   if (body.songLang && !body.songUrl) return ($('#err').textContent = 'Paste a YouTube song link, or choose "Default song".');
   if (mode === 'schedule') {
     if (!v('sendAt')) return ($('#err').textContent = 'Pick the date and time to send.');
@@ -301,30 +308,24 @@ function renderSuccess(res) {
       <h2>it's live 🎉</h2>
       <p class="sub">${lines ? (res.sendAt ? 'all scheduled, we got you ⏰' : 'sending it now 🚀') : 'now send it their way 👇'}</p>
       ${lines ? `<ul class="sched-list">${lines}</ul>` : ''}
-      <p class="share-title">${lines ? 'or share it yourself' : `send it to ${esc(res.wish.recipientName)}`}</p>
-      <div class="share-grid">
-        <a class="share-tile wa" target="_blank" rel="noopener" href="${esc(res.links.whatsapp)}"><span>💬</span>WhatsApp</a>
-        <a class="share-tile gm" ${IS_PHONE ? '' : 'target="_blank" rel="noopener"'} href="${esc(IS_PHONE ? res.links.mailto : res.links.gmail)}"><span>✉️</span>Email</a>
-        <a class="share-tile sms" href="${esc(res.links.sms)}"><span>📱</span>SMS</a>
-        <button class="share-tile link" id="shareLink" type="button"><span>🔗</span>Share link</button>
-      </div>
-      <div class="linkbox"><input id="link" readonly value="${esc(res.url)}"><button class="btn ghost sm" id="copyBtn">Copy</button></div>
+      <p class="share-title">${lines ? 'or send it yourself' : `send it to ${esc(res.wish.recipientName)}`} 🔒</p>
+      <div class="share-grid">${shareTiles(res.recipient, res.links)}</div>
       <div class="share-row">
         <a class="btn ghost sm" href="${esc(res.url)}" target="_blank">👀 Preview</a>
         <a class="btn ghost sm" href="/dashboard">My wishes</a>
         <a class="btn ghost sm" href="/create?occasion=${occasion}">+ Create another</a>
       </div>
     </div>`;
-  const copy = async () => {
-    try { await navigator.clipboard.writeText(res.url); }
-    catch { $('#link').select(); document.execCommand('copy'); }
-    toast('Link copied!');
-  };
-  // Phone share sheet (WhatsApp, Instagram, Telegram, Messages…) where supported, otherwise copy the link
-  $('#shareLink').onclick = () => navigator.share
-    ? navigator.share({ title: 'A surprise for you 🎁', text: res.links.shareText.replace(res.url, '').trim(), url: res.url }).catch(() => {})
-    : copy();
-  $('#copyBtn').onclick = copy;
+}
+
+// Only the recipient's own channels: WhatsApp/SMS go to their number, Email to their address.
+function shareTiles(w, links) {
+  const tel = w.recipientPhone, mail = w.recipientEmail;
+  return [
+    tel && `<a class="share-tile wa" target="_blank" rel="noopener" href="${esc(links.whatsapp)}"><span>💬</span>WhatsApp<small>+${esc(tel)}</small></a>`,
+    tel && `<a class="share-tile sms" href="${esc(links.sms)}"><span>📱</span>SMS<small>+${esc(tel)}</small></a>`,
+    mail && `<a class="share-tile gm" ${IS_PHONE ? '' : 'target="_blank" rel="noopener"'} href="${esc(IS_PHONE ? links.mailto : links.gmail)}"><span>✉️</span>Email<small>${esc(mail)}</small></a>`,
+  ].filter(Boolean).join('');
 }
 
 (async () => {

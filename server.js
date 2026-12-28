@@ -169,6 +169,8 @@ app.post('/api/wishes', requireUser, rateLimit(30, 60 * 60e3), h(async (req, res
   if (!sender || !recipient) return res.status(400).json({ error: 'Please enter both your name and their name.' });
   if (email && !isEmail(email)) return res.status(400).json({ error: 'That email address does not look right.' });
   if (phone === null) return res.status(400).json({ error: 'That WhatsApp number does not look right. Include the country code.' });
+  // The surprise is meant for one person: we need their WhatsApp number or email to send it to.
+  if (!phone && !email) return res.status(400).json({ error: 'Add their WhatsApp number or email so it reaches only them.' });
   const yt = parseYouTube(b.songUrl);
   if (yt === null) return res.status(400).json({ error: 'That song link does not look like a YouTube link. Copy it from YouTube’s Share button.' });
   const lang = LANGS.includes(b.songLang) ? b.songLang : '';
@@ -208,7 +210,7 @@ app.post('/api/wishes', requireUser, rateLimit(30, 60 * 60e3), h(async (req, res
 
   const wish = await getWish(slug);
   const url = `${baseUrl(req)}/w/${slug}`;
-  res.status(201).json({ wish: publicWish(wish), url, links: shareLinks(wish, url), messages: await msgsForWish(wishId), sendAt, emailEnabled, whatsappEnabled, smsEnabled });
+  res.status(201).json({ wish: publicWish(wish), recipient: { recipientPhone: wish.recipient_phone, recipientEmail: wish.recipient_email }, url, links: shareLinks(wish, url), messages: await msgsForWish(wishId), sendAt, emailEnabled, whatsappEnabled, smsEnabled });
 }));
 
 app.get('/api/wishes/:slug/photo', h(async (req, res) => {
