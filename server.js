@@ -152,7 +152,8 @@ app.get('/api/auth/me', h(async (req, res) => {
   res.json({ user: u ? { name: u.name, email: u.email } : null });
 }));
 
-app.get('/api/config', (_req, res) => res.json({ emailEnabled, whatsappEnabled, smsEnabled }));
+// persistentDb: true when accounts/wishes are kept across deploys and restarts (Turso), false for a local file
+app.get('/api/config', (_req, res) => res.json({ emailEnabled, whatsappEnabled, smsEnabled, persistentDb: db.kind === 'turso' }));
 
 // ---------- wishes API ----------
 // An account is required to create and send wishes (opening a received wish never needs one).
